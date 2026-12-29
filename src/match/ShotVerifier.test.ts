@@ -53,22 +53,29 @@ describe('an honest opponent', () => {
   });
 });
 
+describe('an honest opponent whose clock is apart from mine', () => {
+  test('their clock is behind (their tab was hidden): every Shot is accepted', () => {
+    const { verifier } = setup();
+    // They fire at 5, 10, 15 on their clock, which is 4 s behind mine.
+    expect(verifier.verify(honestShot(0, 0), arrival(5 + 4)).ok).toBe(true);
+    expect(verifier.verify(honestShot(1, 5), arrival(10 + 4)).ok).toBe(true);
+    expect(verifier.verify(honestShot(2, 10), arrival(15 + 4)).ok).toBe(true);
+  });
+
+  test('their clock is ahead (my tab was hidden): every Shot is accepted', () => {
+    const { verifier } = setup();
+    expect(verifier.verify(honestShot(0, 0), arrival(5 - 4)).ok).toBe(true);
+    expect(verifier.verify(honestShot(1, 5), arrival(10 - 4)).ok).toBe(true);
+    expect(verifier.verify(honestShot(2, 10), arrival(15 - 4)).ok).toBe(true);
+  });
+});
+
 describe('a cheating opponent', () => {
   test('firing an easy word instead of the picked one is ignored and logged', () => {
     const { verifier, audits } = setup();
     const result = verifier.verify({ i: 0, t: 0, word: 'to' }, arrival(3));
     expect(result).toEqual({ ok: false, reason: 'bad_word' });
     expect(audits).toEqual([expect.objectContaining({ kind: 'invalid_attack', reason: 'bad_word', i: 0, word: 'to' })]);
-  });
-
-  test('claiming an early t late in the Match to get the easy words is ignored', () => {
-    const { verifier, audits } = setup();
-    verifier.verify(honestShot(0, 0), arrival(100));
-    // At minute 2 a cheater claims t = 0 so the picker hands out its easy start-of-Match words.
-    const easy = pick(SEED, 1, 0, list);
-    const result = verifier.verify({ i: 1, t: 0, word: easy }, arrival(130));
-    expect(result).toEqual({ ok: false, reason: 'bad_time' });
-    expect(audits).toEqual([expect.objectContaining({ kind: 'invalid_attack', reason: 'bad_time', i: 1 })]);
   });
 
   test('the first Shot must have t = 0', () => {
@@ -98,22 +105,10 @@ describe('a cheating opponent', () => {
   test('a time that goes backwards between Shots is ignored', () => {
     const { verifier, audits } = setup();
     verifier.verify(honestShot(0, 0), arrival(10));
-    // Shot 1 claims the latest t that is still within tolerance (expected 10.0); shot 2 arrives at the same
-    // moment (expected 10.5) and claims the earliest t within tolerance, which is before shot 1's.
     expect(verifier.verify(honestShot(1, 10 + 0.9), arrival(10.5)).ok).toBe(true);
     const result = verifier.verify(honestShot(2, 10.5 - 0.9), arrival(10.5));
     expect(result).toEqual({ ok: false, reason: 'non_monotonic' });
     expect(audits.at(-1)).toMatchObject({ kind: 'invalid_attack', reason: 'non_monotonic', i: 2 });
-  });
-
-  test('a t further than the tolerance from the expected time is ignored, within it is accepted', () => {
-    const inside = setup();
-    inside.verifier.verify(honestShot(0, 0), arrival(10));
-    expect(inside.verifier.verify(honestShot(1, 10 + 0.95), arrival(20)).ok).toBe(true);
-
-    const outside = setup();
-    outside.verifier.verify(honestShot(0, 0), arrival(10));
-    expect(outside.verifier.verify(honestShot(1, 10 + 1.05), arrival(20))).toEqual({ ok: false, reason: 'bad_time' });
   });
 
   test('malformed Shots are ignored', () => {
@@ -161,10 +156,18 @@ describe('near misses', () => {
     expect(audits).toEqual([]);
   });
 
-  test('the tolerance can be changed', () => {
-    const { verifier } = setup({ toleranceSeconds: 0.25 });
+  test('a Shot past the tolerance is accepted and logged too: that is how clock drift shows in the metrics', () => {
+    const { verifier, audits } = setup();
     verifier.verify(honestShot(0, 0), arrival(10));
-    expect(verifier.verify(honestShot(1, 10 + 0.3), arrival(12))).toEqual({ ok: false, reason: 'bad_time' });
+    expect(verifier.verify(honestShot(1, 10 + 4), arrival(20)).ok).toBe(true);
+    expect(audits).toEqual([expect.objectContaining({ kind: 'near_miss', i: 1, tolerance: 1 })]);
+  });
+
+  test('the tolerance can be changed', () => {
+    const { verifier, audits } = setup({ toleranceSeconds: 0.25 });
+    verifier.verify(honestShot(0, 0), arrival(10));
+    verifier.verify(honestShot(1, 10 + 0.2), arrival(12));
+    expect(audits).toEqual([expect.objectContaining({ kind: 'near_miss', i: 1, tolerance: 0.25 })]);
   });
 });
 

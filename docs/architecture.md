@@ -221,7 +221,8 @@ real matchmaking code over the in-memory store (`vite.devApi.ts`); `?fake` uses 
 **In-Match (hot path, no AWS).** Events flow Browser↔Browser over the reliable+ordered DataChannel, each
 with seq+id (ignore dupes); a 2 s heartbeat carries a cumulative ack, and 4 s of silence is a signal loss (`signalLost`) and 14 s ends the connection (4 s to notice plus the Match's 10 s grace). When the signal returns the host sends `resumeAt {at}` so both sides' resume countdown ends together (the guest converts with the clock offset).
 Attack words come from each player's seed; a Shot carries `{i, t_i, word}` and the opponent recomputes the
-word and checks `t_i` against the previous Shot's arrival time (mismatch → ignore + log `invalid_attack`).
+word (mismatch → ignore + log `invalid_attack`) and compares `t_i` with the previous Shot's arrival time (only logged, as
+`near_miss`: a hidden tab stops its Match clock). Match events that arrive before my Match starts wait for it.
 Rematch reuses the open channel and the same seeds (`i` continues) — it works even while the backend rests.
 
 **Report.** At Match end each client fires `POST report` (fire-and-forget; dropped if resting).

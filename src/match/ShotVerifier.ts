@@ -17,7 +17,7 @@ export type VerifyResult = { ok: true } | { ok: false; reason: RejectReason };
 export type AttackAudit =
   /** A Shot that was ignored because it didn't match the seed or the clock. */
   | { kind: 'invalid_attack'; reason: Exclude<RejectReason, 'duplicate'>; i: number; t: number; word: string; expectedWord?: string; expectedT?: number }
-  /** An accepted Shot whose `t` was close to the tolerance: data for tuning it. */
+  /** An accepted Shot whose `t` was near the tolerance or past it: the two Match clocks are apart. */
   | { kind: 'near_miss'; i: number; deviation: number; tolerance: number };
 
 export interface ShotVerifierOptions {
@@ -27,7 +27,7 @@ export interface ShotVerifierOptions {
   list: WordList;
   /** The index the opponent's first Shot has: 0, or where the last Match stopped after a Rematch. */
   startIndex?: number;
-  /** Seconds `t` may be off. Default 1, to be tuned with the near-miss logs. */
+  /** Seconds `t` may be off before the clocks count as apart (only logged, see `ShotVerifier`). Default 1. */
   toleranceSeconds?: number;
   /** Estimated one-way network delay in seconds (half the round trip). Default: 0. */
   oneWayLatency?: () => number;
@@ -35,7 +35,7 @@ export interface ShotVerifierOptions {
 }
 
 const DEFAULT_TOLERANCE = 1;
-/** An accepted Shot this far into the tolerance (as a share of it) is logged as a near miss. */
+/** An accepted Shot at least this far into the tolerance (as a share of it) is logged as a near miss. */
 const NEAR_MISS_SHARE = 0.5;
 /** Longest word copied into a log entry: a cheater could send anything. */
 const LOG_WORD_MAX = 40;
@@ -44,12 +44,14 @@ const LOG_WORD_MAX = 40;
  * Checks the opponent's Shots against their seed. Shot `i` carries `t_i`, the Match time its word was
  * picked, which is the moment the previous Shot was fired. So it must be:
  * - the next index in the sequence (otherwise a cheater could skip ahead to easy words);
- * - close to when the previous Shot arrived, minus the network delay (`t_0` is exactly 0, also on a Rematch);
- * - not earlier than the previous Shot's `t`;
+ * - `t_0` exactly 0 (also on a Rematch), then never earlier than the previous Shot's `t`;
  * - the word `pick(seed, i, t_i)`.
- * Only accepted Shots move the sequence on, so a bad Shot can't be used to skip a word. The trade-off:
- * if an honest Shot is wrongly rejected (clocks more than the tolerance apart), the rest of that
- * player's Shots are rejected too, which is why near misses are logged.
+ * Only accepted Shots move the sequence on, so a bad Shot can't be used to skip a word. That also means one
+ * honest Shot rejected blocks all the later ones, so nothing an honest player can cause may be a reason.
+ *
+ * `t` should also be close to when the previous Shot arrived, minus the network delay, but that is only logged:
+ * a hidden tab stops its Match clock, so honest clocks can be any time apart. The price: a modified client can
+ * understate `t` to stay on the easier early words.
  */
 export class ShotVerifier {
   private expectedIndex: number;
@@ -73,7 +75,7 @@ export class ShotVerifier {
     const expectedT = this.last ? this.last.arrivedAt - (this.options.oneWayLatency?.() ?? 0) : 0;
     const deviation = Math.abs(shot.t - expectedT);
     // The first Shot of a Match is picked at exactly t = 0.
-    if (this.last ? deviation > this.tolerance : shot.t !== 0) return this.reject('bad_time', shot, { expectedT });
+    if (!this.last && shot.t !== 0) return this.reject('bad_time', shot, { expectedT });
     if (this.last && shot.t < this.last.t) return this.reject('non_monotonic', shot, { expectedT });
     const expectedWord = pick(this.options.seed, shot.i, shot.t, this.options.list);
     if (shot.word !== expectedWord) return this.reject('bad_word', shot, { expectedWord });

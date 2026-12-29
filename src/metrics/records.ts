@@ -58,7 +58,7 @@ export interface MatchRecord extends Typing, SoundSnapshot {
   wait: number | null;
   howto: 'skipped' | 'auto' | null;
   rtt: number | null;
-  /** Opponent Shots the seed check rejected / let through only thanks to the latency slack. */
+  /** Opponent Shots the seed check rejected / accepted with the two Match clocks apart. */
   invalid: number;
   near: number;
 }

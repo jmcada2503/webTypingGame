@@ -133,14 +133,30 @@ export class PeerLink {
     return () => void this.eventHandlers.delete(cb);
   }
 
-  /** The line the Match engine uses: only Match events pass. */
+  /**
+   * The line the Match engine uses: only Match events pass. The opponent's Match can start before mine (a hidden
+   * tab freezes my Countdown), so events that arrive while no Match listens wait for the next one. Losing a Shot
+   * would block all their later ones (`ShotVerifier` takes them in order). A Rematch message comes after everything
+   * the opponent sent in the last Match, so what is waiting by then is stale.
+   */
   toMatchTransport(): MatchTransport {
+    const handlers = new Set<(event: NetEvent) => void>();
+    let waiting: NetEvent[] = [];
+    this.onMessage((message) => {
+      if (message.type === 'rematch') waiting = [];
+      if (!MATCH_EVENTS.has(message.type)) return;
+      if (handlers.size === 0) waiting.push(message as NetEvent);
+      else handlers.forEach((h) => h(message as NetEvent));
+    });
     return {
       send: (event) => this.send(event),
-      onEvent: (cb) =>
-        this.onMessage((message) => {
-          if (MATCH_EVENTS.has(message.type)) cb(message as NetEvent);
-        }),
+      onEvent: (cb) => {
+        handlers.add(cb);
+        const events = waiting;
+        waiting = [];
+        events.forEach(cb);
+        return () => void handlers.delete(cb);
+      },
     };
   }
 

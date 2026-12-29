@@ -141,7 +141,7 @@ const RECORDS = {
     wait: nullable(MS),
     howto: nullable(oneOf("skipped", "auto")),
     rtt: nullable(MS),
-    /** Opponent Shots the seed check rejected, and ones that passed only thanks to the latency slack. */
+    /** Opponent Shots the seed check rejected, and ones accepted with the two Match clocks apart. */
     invalid: COUNT,
     near: COUNT,
   }),

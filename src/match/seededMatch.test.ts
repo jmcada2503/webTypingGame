@@ -109,7 +109,7 @@ describe('a cheating client', () => {
     expect(invalid(audits)[0]).toMatchObject({ reason: 'bad_word', i: 0, word: 'si' });
   });
 
-  test('claiming t = 0 late in the Match, to get the easy start-of-Match words, is ignored', () => {
+  test('going back to t = 0 late in the Match, to get the easy start-of-Match words, is ignored', () => {
     const lie = (e: NetEvent): NetEvent => (e.type === 'shot' && e.i === 2 ? { ...e, t: 0, word: pick(SEED_A, 2, 0, list) } : e);
     const { b, audits, wait, fire } = match({ tamperA: lie });
     wait(1);
@@ -120,7 +120,7 @@ describe('a cheating client', () => {
     fire(); // shot 2, with the lie
 
     expect(b.stats().bulletsDestroyed).toBe(2);
-    expect(invalid(audits)).toEqual([expect.objectContaining({ reason: 'bad_time', i: 2 })]);
+    expect(invalid(audits)).toEqual([expect.objectContaining({ reason: 'non_monotonic', i: 2 })]);
   });
 
   test('skipping ahead to an easy word is ignored', () => {
