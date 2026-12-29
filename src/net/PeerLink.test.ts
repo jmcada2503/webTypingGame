@@ -72,6 +72,36 @@ describe('delivery', () => {
     timers.advance(100);
     expect(matchEvents).toEqual([shot(0), { type: 'peace' }]);
   });
+
+  it('keeps Match events that arrive before the Match listens, and hands them over once, in order', () => {
+    const { timers, a, b } = setup();
+    const transport = b.toMatchTransport();
+    a.send(shot(0));
+    a.send(shot(1));
+    timers.advance(100);
+    const first: NetEvent[] = [];
+    const stop = transport.onEvent((e) => first.push(e));
+    a.send(shot(2));
+    timers.advance(100);
+    stop();
+    const second: NetEvent[] = [];
+    transport.onEvent((e) => second.push(e));
+    expect(first).toEqual([shot(0), shot(1), shot(2)]);
+    expect(second).toEqual([]);
+  });
+
+  it('drops what was left of the last Match when a Rematch is agreed, but keeps what the new one sends', () => {
+    const { timers, a, b } = setup();
+    const transport = b.toMatchTransport();
+    transport.onEvent(() => {})(); // the last Match listened, and is over
+    a.send({ type: 'peace' });
+    a.send({ type: 'rematch', message: 'accept' });
+    a.send(shot(10_000));
+    timers.advance(100);
+    const next: NetEvent[] = [];
+    transport.onEvent((e) => next.push(e));
+    expect(next).toEqual([shot(10_000)]);
+  });
 });
 
 describe('reliability: acks and resends', () => {
