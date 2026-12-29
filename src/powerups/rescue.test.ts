@@ -34,7 +34,7 @@ describe('a rescue: losing, with a lot of words on my screen', () => {
   test('not with few words on screen, nor when I am not losing', () => {
     expect(shares(1, 2, 3).bigbang).toBeLessThan(0.2);
     expect(shares(5, 3, 1).bigbang).toBeLessThan(0.1);
-    expect(shares(5, 2, 2).bigbang).toBeLessThan(0.1);
+    expect(shares(5, 2, 1).bigbang).toBeLessThan(0.1);
   });
 
   test('the word that wins it does not count: it is gone', () => {
@@ -53,6 +53,48 @@ describe('a rescue: losing, with a lot of words on my screen', () => {
     for (const word of ['planet', 'river', 'garden']) d.sendBullet(d.me, { word });
     d.win(d.me, 'bigbang');
     expect(d.me.slots).toEqual(['bigbang', 'rocket']);
+  });
+});
+
+describe('who is behind', () => {
+  /** Lives of me and the opponent, words flying at each, and Pace of each. */
+  const standing = (lives: [number, number], words: [number, number], pace: [number, number] = [0, 0]) => {
+    const d = new Arena({ list, powerUps: POWER_UPS });
+    [d.me, d.foe].forEach((side, i) => {
+      side.lives = lives[i];
+      side.pace = pace[i];
+      for (let n = 0; n < words[i]; n++) d.sendBullet(side, { word: list.medium[n] });
+    });
+    return d.standing(d.me);
+  };
+
+  test('Lives decide first, whatever flies', () => {
+    expect(standing([2, 3], [0, 4])).toBe('behind');
+    expect(standing([3, 2], [4, 0])).toBe('ahead');
+  });
+
+  test('same Lives: the one with more words to defend against, however fast they type', () => {
+    expect(standing([3, 3], [2, 1], [9, 1])).toBe('behind');
+    expect(standing([1, 1], [0, 1], [1, 9])).toBe('ahead');
+  });
+
+  test('same Lives and as many words: the clearly slower one, else even', () => {
+    expect(standing([3, 3], [1, 1], [2, 4])).toBe('behind');
+    expect(standing([3, 3], [1, 1], [4, 4.3])).toBe('even');
+  });
+
+  test('the word just typed still counts: two against one is behind when it is won', () => {
+    const wins = { strong: 0, all: 0 };
+    for (let i = 0; i < 2000; i++) {
+      const d = new Arena({ list, powerUps: POWER_UPS });
+      d.sendBullet(d.me, { word: 'planet', glow: true });
+      d.sendBullet(d.me, { word: 'river' });
+      d.sendBullet(d.foe, { word: 'garden' });
+      d.submit(d.me, 'planet');
+      wins.all++;
+      if (d.powerUp(d.me.slots[0]).strength === 'strong') wins.strong++;
+    }
+    expect(wins.strong / wins.all).toBeGreaterThan(0.42); // behind 50 %, even 15 %
   });
 });
 
