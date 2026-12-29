@@ -48,6 +48,29 @@ describe('ScreenTransition', () => {
     expect(t.level).toBeLessThan(1); // the picture is coming back
   });
 
+  test('a cut takes over from a running effect: the new swap happens soon, the old one never', () => {
+    const swaps: string[] = [];
+    const t = new ScreenTransition();
+    t.start(TV_OFF_ON, 1, () => swaps.push('old'));
+    t.update(0.05); // the picture is still there: the glitch hides it first
+    t.cut(GLITCH, () => swaps.push('new'));
+    expect(swaps).toEqual([]);
+    t.update(GLITCH.out + GLITCH.in);
+    expect(swaps).toEqual(['new']);
+    expect(t.active).toBe(false);
+  });
+
+  test('a cut while the picture is off swaps at once and only brings the picture back', () => {
+    const swaps: string[] = [];
+    const t = new ScreenTransition();
+    t.start(TV_OFF_ON, 1, () => swaps.push('old'));
+    t.update(TV_OFF_ON.out + 0.2);
+    t.cut(GLITCH, () => swaps.push('new'));
+    expect(swaps).toEqual(['old', 'new']);
+    t.update(GLITCH.in);
+    expect(t.active).toBe(false);
+  });
+
   test('input stays locked for the whole effect and is free again after', () => {
     const t = new ScreenTransition();
     t.start(TV_OFF_ON, 1, () => {});

@@ -92,19 +92,19 @@ describe('ink rules', () => {
     expect(d.me.bullets).toHaveLength(1);
   });
 
-  test('the computer: defends about twice as slowly, less near the end, attacks as fast as ever', () => {
+  test('the computer: defends about three times as slowly, less near the end, attacks as fast as ever', () => {
     const d = setup();
     const bullet = d.sendBullet(d.foe, { word: 'planet', flightSeconds: 60 });
     const slow = () => ink.botSlowdown!(d.foe, { kind: 'defend', bullet }, d);
     expect(slow()).toBe(1);
     d.use(d.me, 'ink');
     run(d, FLY + 0.5);
-    expect(slow()).toBeCloseTo(2);
+    expect(slow()).toBeCloseTo(3);
     expect(ink.botSlowdown!(d.foe, { kind: 'attack' }, d)).toBe(1);
     expect(ink.botSlowdown!(d.me, { kind: 'defend', bullet }, d)).toBe(1);
     run(d, COVER - 0.5 - CLEAR / 2);
     expect(slow()).toBeGreaterThan(1);
-    expect(slow()).toBeLessThan(1.9);
+    expect(slow()).toBeLessThan(2.9);
   });
 
   test('the computer keeps it until words fly at the target', () => {

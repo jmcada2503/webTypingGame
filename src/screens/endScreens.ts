@@ -33,9 +33,9 @@ const rematchRow = (result: 'won' | 'lost' | 'peace') => (result === 'peace' ? 3
 
 /**
  * The online end screens as approved in the Win, Lose and Peace prototypes (variant A each). The Rematch strip
- * is drawn by the caller after this, from `REMATCH_ROW`.
+ * is drawn by the caller after this, from `REMATCH_ROW`. `computer`: the Match was Practice against the computer.
  */
-export function drawEnding(text: TextGrid, t: number, s: EndState, online: OnlineStats | null) {
+export function drawEnding(text: TextGrid, t: number, s: Pick<EndState, 'result'>, online: OnlineStats | null, computer = false) {
   if (s.result === 'won') {
     // Victory sparks rise behind the text.
     for (let i = 0; i < 60; i++) {
@@ -45,11 +45,11 @@ export function drawEnding(text: TextGrid, t: number, s: EndState, online: Onlin
     }
     text.fill(0, 2, COLS, 20, ' ');
     twoTone(text, 3.5, 'YOU ', 'WIN', 7);
-    centered(text, 15, 'THE ENEMY SHIP IS DESTROYED', 'green');
+    centered(text, 15, computer ? "THE COMPUTER'S SHIP IS DESTROYED" : 'THE ENEMY SHIP IS DESTROYED', 'green');
     statsBlock(text, 19, online, false);
   } else if (s.result === 'lost') {
     twoTone(text, 3.5, 'YOU ', 'LOSE', 7);
-    centered(text, 15, 'YOUR SHIP WAS DESTROYED', 'red');
+    centered(text, 15, computer ? 'THE COMPUTER DESTROYED YOUR SHIP' : 'YOUR SHIP WAS DESTROYED', 'red');
     statsBlock(text, 19, online, true);
     // A cold flicker line, like a dying monitor.
     if (hash(Math.floor(t * 9)) > 0.55) put(text, 20 + hash(Math.floor(t * 9) + 1) * 80, 17, '_'.repeat(8), 'dim');

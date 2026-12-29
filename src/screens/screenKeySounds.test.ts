@@ -60,6 +60,11 @@ describe('menu', () => {
     expect(menu().press('1')).toEqual(['menuConfirm']);
   });
 
+  test('the Practice choice: moving blips, picking confirms, Esc and Q go back', () => {
+    expect(menu().press('1', 'l', 'Enter', 'l', 'Enter')).toEqual(['menuConfirm', 'menuMove', 'menuConfirm', 'menuMove', 'menuConfirm']);
+    expect(menu().press('Enter', 'Escape', '1', 'q')).toEqual(['menuConfirm', 'menuBack', 'menuConfirm', 'menuBack']);
+  });
+
   test('while the servers rest, an online choice does nothing and makes no sound', () => {
     const flow = newFlow();
     flow.setServersResting(true);
@@ -81,6 +86,13 @@ describe('waiting', () => {
     flow.choose('public');
     flow.confirm();
     expect(keys(flow, (play) => waitingScreen(flow, () => {}, undefined, play)).press('q')).toEqual(['menuBack']);
+  });
+
+  test('Practice while waiting: moving blips, picking confirms', () => {
+    const flow = newFlow();
+    flow.choose('public');
+    flow.confirm();
+    expect(keys(flow, (play) => waitingScreen(flow, () => {}, undefined, play)).press('l', 'Enter')).toEqual(['menuMove', 'menuConfirm']);
   });
 
   test('C copies the Invite link, only once there is one', () => {

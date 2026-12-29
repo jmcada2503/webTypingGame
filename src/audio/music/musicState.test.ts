@@ -26,11 +26,17 @@ describe('which part of the music plays', () => {
     expect(musicStateOf({ screen: 'match', mode: 'versus', link: { status: 'back', secondsLeft: 3 } }, 'match')).toBe('held');
   });
 
-  test('while the ending scene still plays, its own music; Practice ends as a loss', () => {
+  test('while the ending scene still plays, its own music; Classic Practice ends as a loss', () => {
     expect(musicStateOf(end('won'), 'match')).toBe('endingWin');
     expect(musicStateOf(end('lost'), 'match')).toBe('endingLose');
     expect(musicStateOf(end('peace'), 'match')).toBe('endingPeace');
     expect(musicStateOf(practiceOver, 'match')).toBe('endingLose');
+  });
+
+  test('Practice with power-ups is won or lost like a Match', () => {
+    const over = (result: 'won' | 'lost'): FlowState => ({ screen: 'end', mode: 'practice', result, run: { kind: 'powerUps', wait: null } });
+    expect([musicStateOf(over('won'), 'match'), musicStateOf(over('lost'), 'match')]).toEqual(['endingWin', 'endingLose']);
+    expect([endMoodOf(over('won')), endMoodOf(over('lost'))]).toEqual([1, -1]);
   });
 
   test('then the end screen loop, its harmony following the result', () => {

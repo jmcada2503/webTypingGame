@@ -1,6 +1,6 @@
 // The rules of the Triple shot: one word in, the same word three times out.
 import type { Side } from '../../Arena';
-import type { Bullet, BulletSpec, PowerUp } from '../../types';
+import type { Bullet, PowerUp } from '../../types';
 
 /** What each of the three carries in `data`: an object only they share, and its place among them. */
 interface Member {
@@ -21,10 +21,11 @@ export function left(b: Bullet, side: Side) {
   return m ? volleyAt(m.volley, side).length : 0;
 }
 
-export const modifyShot = (shots: BulletSpec[]): BulletSpec[] =>
+/** The first one that will be typed glows, for the player they fly at: a way to hit back. */
+export const modifyShot: NonNullable<PowerUp['modifyShot']> = (shots, _from, to, arena) =>
   shots.flatMap((s) => {
     const volley = {};
-    return [0, 1, 2].map((place) => ({ ...s, glow: false, lives: 1, power: 'triple' as const, data: { ...s.data, volley, place } }));
+    return [0, 1, 2].map((place) => ({ ...s, glow: place === 0 && arena.owns(to), lives: 1, power: 'triple' as const, data: { ...s.data, volley, place } }));
   });
 
 /** Typing the same word again is a bit faster: the fingers know it. */

@@ -1,6 +1,6 @@
 # Power-ups
 
-Online Matches (Public and Private) have **power-ups**: some of the Word bullets flying at you glow, typing one before it lands wins a power-up, and **Tab** uses it. Practice has none. Code in `src/powerups/`; the words used here (Glowing word, Held power-up, Loaded, Rescue, Standing) are defined in [`CONTEXT.md`](../CONTEXT.md).
+Online Matches (Public and Private) have **power-ups**: some of the Word bullets flying at you glow, typing one before it lands wins a power-up, and **Tab** uses it. Practice **With power-ups** has them too, against the computer; Classic Practice has none. Code in `src/powerups/`; the words used here (Glowing word, Held power-up, Loaded, Rescue, Standing) are defined in [`CONTEXT.md`](../CONTEXT.md).
 
 | Piece | What it is |
 |---|---|
@@ -10,7 +10,8 @@ Online Matches (Public and Private) have **power-ups**: some of the Word bullets
 | `registry.ts` | The list of all of them. |
 | `PowerUpLayer.ts`, `Hud.ts`, `icons.ts` | The drawing side in a Match: each power-up's own view, the held ones, the banners. |
 | `coreSounds.ts` | The sounds of winning, dropping and loading one. Each power-up brings its own for the rest. |
-| `Bot.ts`, `PowerUpSession.ts`, `main.ts` | The computer opponent and the dev page (below). |
+| `Bot.ts`, `PowerUpSession.ts` | The computer opponent, and the session of a Match against it (below). |
+| `main.ts` | The dev page (below). |
 
 ## The 13
 
@@ -27,7 +28,7 @@ Online Matches (Public and Private) have **power-ups**: some of the Word bullets
 | Shield (`shield`) | medium | instant | Breaks the next word that reaches me, so it takes no Life. It stays up until then. Can't be won while one is up or held. |
 | Return (`return`) | medium | instant | The nearest word flying at me goes back to the opponent. With no word flying at me it isn't used up. |
 | Freeze (`freeze`) | strong | instant | The words flying at me stop for 5 s. I can still type them. A word that just left the Enemy ship stops a moment later (at Flight 0.12). |
-| Triple shot (`triple`) | strong | loaded | My next Shot flies as three Word bullets with the same word, side by side. Each one must be typed. |
+| Triple shot (`triple`) | strong | loaded | My next Shot flies as three Word bullets with the same word, side by side. Each one must be typed. The first one typed (the left one) glows for the opponent: it gives them a power-up, half the time Return (`RULES.favored`), else any, rolled as usual. |
 | Giant word (`giant`) | strong | instant | Sends a word of 12 to 14 letters at once. It takes 1.7 times the normal flight time, and 2 Lives if it lands. |
 | Big Bang (`bigbang`) | strong | instant | Clears every word flying at me: the 3 nearest go back to the opponent, the rest are destroyed. |
 | Extra Life (`extralife`) | strong | instant | Gives one Life back. Won only on the last Life, once per player per Match. |
@@ -97,7 +98,7 @@ The messages, besides the Match's own `shot`, `defended`, `hit`, `presence` and 
 
 As with the rest of the Match, a modified browser can lie about its own side ([match-engine.md](match-engine.md)).
 
-`Arena` also has a mode where both sides are local. The dev page and most of the rule tests use it.
+`Arena` also has a mode where both sides are local. Practice with power-ups, the dev page and most of the rule tests use it.
 
 ## Adding one
 
@@ -114,6 +115,10 @@ As with the rest of the Match, a modified browser can lie about its own side ([m
 
 Two things to keep to: a view only draws and never changes the Match, and a power-up never touches the page. To clear a half-typed word, clear the side's `typed` through the `Arena`; the page empties the real text field by itself.
 
+## Against the computer
+
+Practice **With power-ups** is a Match with the same rules, words and power-ups, all in the browser: `PowerUpSession` runs an `Arena` with both sides local, and `Bot` plays the other one. The computer has a level, its typing speed, kept in the browser (`computerLevel.ts`). It begins at **twice the player's average speed**: during a new player's first Match it follows them (`ADAPT` in `Bot.ts`), later the speed is fixed for the whole Match. After a win the result asks `WANT TO PLAY AGAINST A HARDER BOT?`: yes makes it 20 WPM faster and plays at once. After a loss the next one is 10 WPM slower, without asking. A run that is left changes nothing. It is held back like a person: it hesitates when something hits it in the middle of a word, makes more typos and types slower upside down (2.2 times), under Ink (up to 3) and with scrambled words (2.2), and can't type a hacked Attack word (each power-up's `botSlowdown`). See Practice in [screens.md](screens.md).
+
 ## The dev page
 
 `npm run dev`, then `/sandbox/powerups.html`: a Match with power-ups against the computer, with no network. It isn't part of the build. The panel on the right sets the computer's speed, how many words glow and whether Lives are lost, and uses any power-up at once for either side. Esc pauses.
@@ -122,4 +127,4 @@ In the address: `?lang=en|es`, `?auto` (start at once), `?bot=0` (the computer d
 
 ## Measuring them
 
-Each player's `match` record says how many power-ups they won (`pw`, dropped ones included) and which ones they used, in order (`pu`, at most 40). Two saved queries read them (`infra/lib/metrics-queries.ts`): which power-ups are used most and how often their user went on to win, and how close Matches are per day (the winner's Lives left). See Metrics in [architecture.md](architecture.md).
+Each player's `match` record says how many power-ups they won (`pw`, dropped ones included) and which ones they used, in order (`pu`, at most 40). A `practice` record with power-ups has the same two, but the queries about power-ups leave Practice out: beating the computer says nothing about how strong one is. Two saved queries read them (`infra/lib/metrics-queries.ts`): which power-ups are used most and how often their user went on to win, and how close Matches are per day (the winner's Lives left). See Metrics in [architecture.md](architecture.md).

@@ -1,4 +1,4 @@
-import { RESUME_COUNT_SECONDS, type FlowState, type MatchLink, type RematchState } from '../flow/types';
+import { RESUME_COUNT_SECONDS, runOf, searchOf, type FlowState, type MatchLink, type RematchState } from '../flow/types';
 import type { SoundId } from './sounds';
 
 /** What a frame shows: the flow's state and the screen-change effect (`mode`, `level` 0 = picture on, 1 = off). */
@@ -39,14 +39,17 @@ function flowCues(a: FlowState, b: FlowState): SoundId[] {
   if (b.screen === 'error' && a.screen !== 'error') return ['errorSting'];
   if (a.screen === 'menu' && b.screen === 'menu' && !a.serversResting && b.serversResting) return ['errorSting'];
   if (a.screen === 'end' && a.mode === 'versus' && b.screen === 'end' && b.mode === 'versus') return rematchCues(a.rematch, b.rematch);
+  // An opponent was found, while waiting or practising; both connections may be confirmed in the same moment.
+  if (searchOf(a) || runOf(a)) {
+    if (b.screen === 'countdown') return ['opponentFound', 'countdownTick'];
+    if (b.screen === 'waiting' && b.phase === 'connecting') return ['opponentFound'];
+  }
   if (a.screen === 'end' && b.screen === 'countdown') return ['rematchAccepted', 'countdownTick'];
   if (b.screen === 'match' && a.screen !== 'match' && b.mode === 'versus') return ['go'];
-  if (a.screen === 'waiting' && a.phase === 'searching' && b.screen === 'countdown') return ['opponentFound', 'countdownTick'];
   if (b.screen === 'countdown') {
     const n = Math.ceil(b.secondsLeft);
     if (n > 0 && (a.screen !== 'countdown' || Math.ceil(a.secondsLeft) !== n)) return ['countdownTick'];
   }
-  if (a.screen === 'waiting' && b.screen === 'waiting' && a.phase === 'searching' && b.phase === 'connecting') return ['opponentFound'];
   if (a.screen === 'match' && b.screen === 'match') return linkCues(a.link, b.link);
   return [];
 }

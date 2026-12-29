@@ -8,7 +8,7 @@ export const FLY = 0.5;
 export const COVER = 3.4;
 export const CLEAR = 2.2;
 /** The computer defends this much slower while it can't see. */
-const BOT_SLOW = 2;
+const BOT_SLOW = 3;
 
 export interface InkData {
   /** Seconds since the last blob burst; null = none has yet. */

@@ -6,6 +6,7 @@
 import * as Tone from 'tone';
 import { blendIntensity, smoothIntensity, type MusicInputs, type Mood } from './intensity';
 import { LAYERS, startLayers, stepLayers, type Layer } from './layers';
+import { completeAudio } from './firefoxAudio';
 import type { MusicState } from './musicState';
 
 /** Each layer's level when it plays in the Match. */
@@ -202,6 +203,7 @@ export class MusicPlayer {
 
 /** Start the music on the game's AudioContext, into `output` (the music bus). */
 export function startMusic(ctx: AudioContext, output: AudioNode): MusicPlayer {
+  completeAudio(ctx);
   Tone.setContext(ctx);
   return new MusicPlayer(output);
 }

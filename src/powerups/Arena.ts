@@ -33,6 +33,8 @@ export const RULES = {
   rescue: { on: true, words: 2, bigbang: 0.6, freeze: 0.25 },
   /** Each time a player uses a strong power-up, that player's chance of the same one again is multiplied by this. */
   fade: 0.5,
+  /** A glowing word a power-up sent (Triple shot) gives the one it favors this often; the rest of the time any, as usual. */
+  favored: 0.5,
   /** On the last Life: the chance of an Extra Life (once per match). Big, but never a sure thing. */
   lastLife: 0.4,
   /** Behind: words up to this long are the ones that tend to glow. */
@@ -105,7 +107,7 @@ export interface ArenaOptions {
   random?: () => number;
   /** Seconds a normal word sent at `to` right now flies. Default: the online Match's ramp. */
   flightSeconds?: (time: number, to: 'me' | 'foe') => number;
-  /** Omitted: both sides are played here (the dev page against the computer, and tests). */
+  /** Omitted: both sides are played here (Practice against the computer, and tests). */
   online?: OnlineOptions;
 }
 
@@ -202,7 +204,7 @@ export class Arena {
       }
       side.stats.destroyed++;
       this.destroy(side, target, 'typed');
-      if (target.glow) this.win(side);
+      if (target.glow) this.win(side, this.favored(side, target) ?? undefined);
     } else if (side.attackWord && isWord(word, side.attackWord)) this.fire(side);
     else {
       side.stats.wrong++;
@@ -346,6 +348,14 @@ export class Arena {
     let r = this.random() * weights.reduce((a, b) => a + b, 0);
     for (let i = 0; i < can.length; i++) if ((r -= weights[i]) < 0) return can[i].id;
     return can[can.length - 1].id;
+  }
+
+  /** What this glowing word gives before anything is rolled; null most of the time. */
+  private favored(side: Side, { power }: Bullet): PowerUpId | null {
+    const id = power && this.powerUp(power).glowFavors;
+    if (!id || this.random() >= RULES.favored) return null;
+    const p = this.powerUps.find((x) => x.id === id);
+    return p && (p.canWin?.(side, this.other(side), this) ?? true) ? id : null;
   }
 
   /** A power-up for `side`: rolled, or the one given. With both slots full it is dropped. */

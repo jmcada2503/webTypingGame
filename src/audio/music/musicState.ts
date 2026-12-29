@@ -12,13 +12,13 @@ export function musicStateOf(s: FlowState, shown: ScreenId): MusicState {
   if (s.screen === 'countdown') return 'countdown';
   if (s.screen === 'starting') return 'starting';
   if (s.screen === 'match') return s.link.status === 'ok' ? 'match' : 'held';
-  if (s.screen === 'end' && shown === 'match') return s.mode === 'practice' || s.result === 'lost' ? 'endingLose' : s.result === 'won' ? 'endingWin' : 'endingPeace';
+  if (s.screen === 'end' && shown === 'match') return s.result === 'won' ? 'endingWin' : s.result === 'peace' ? 'endingPeace' : 'endingLose';
   if (s.screen === 'end') return 'end';
   return 'menu';
 }
 
-/** The end screen loop's harmony: major after a Win, neutral after Peace, dark after a loss (and Practice). */
+/** The end screen loop's harmony: major after a Win, neutral after Peace, dark after a loss (and Classic Practice). */
 export function endMoodOf(s: FlowState): Mood {
-  if (s.screen !== 'end' || s.mode === 'practice') return -1;
+  if (s.screen !== 'end') return -1;
   return s.result === 'won' ? 1 : s.result === 'peace' ? 0 : -1;
 }

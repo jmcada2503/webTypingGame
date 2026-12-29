@@ -86,7 +86,7 @@ describe('the rules', () => {
     run(d, 1);
     for (const s of slow()) {
       expect(s).toBeGreaterThanOrEqual(1.4);
-      expect(s).toBeLessThanOrEqual(1.7);
+      expect(s).toBeLessThanOrEqual(2.5);
     }
     run(d, 6);
     expect(slow()).toEqual([1, 1]);

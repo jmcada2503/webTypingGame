@@ -10,7 +10,7 @@ export const BOMB_SECONDS = 0.7;
 /** Online: the opponent's browser never said what the bomb did. After this long it is given up. */
 const LOST_SECONDS = 5;
 /** Nonsense is typed letter by letter, not as a word. */
-const BOT_SLOWDOWN = 1.75;
+const BOT_SLOWDOWN = 2.2;
 /** The computer doesn't waste it on a word about to land. */
 const WORTH_SECONDS = 2;
 const TRIES = 24;

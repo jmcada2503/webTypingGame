@@ -119,8 +119,9 @@ The draw.io source is embedded below — paste it into draw.io ([app.diagrams.ne
 
 **Client (browser).** TypeScript + Vite, ASCII/CRT render layer. Holds all screens, the Match rules
 engine (authoritative on its own side: Lives, the words flying at it, the power-ups it holds;
-[power-ups.md](power-ups.md)), the seeded attack-word picker + verifier, the P2P transport,
-and the HTTP signaling client. Practice runs fully in-browser with no backend and no power-ups.
+[power-ups.md](power-ups.md)), the seeded attack-word picker + verifier, the P2P transport, and the HTTP
+signaling client. Practice runs fully in-browser with no backend, also with power-ups (against the
+computer); a search for an opponent can stay open behind it.
 
 **Edge — CloudFront.** One distribution, two origins: S3 (static site, `/status.json`, word lists)
 and the `api` Lambda Function URL via Origin Access Control. `/api/*` is same-origin (no CORS). POST to
@@ -166,21 +167,23 @@ for 10 s is gone (polls write liveness at most every 4 s). Errors are `{error}` 
 
 TTL is cleanup only (deletes can lag ~48 h); liveness is checked in code via `lastSeen`/`*Seen`.
 
-**Metrics** (`infra/lambda/api/metrics.ts`, client `src/metrics/`). The browser sends `POST report` with one
-record: `match` (my side of a Match, every Rematch its own, incl. the attack list and the power-ups: `pw` how many
-I won, `pu` the ones I used, in order; both null from a tab on a build before power-ups), `practice`, `p2p` (every
-connection attempt: ICE timeline, path type, time to connect, failure, candidates each side offered), `mm`
-(Matchmaking given up, with the wait) and `rematch` (how the offer was settled). `MetricsTracker` derives them
-from `ScreenFlow.onChange` (every state, also in background tabs); a tab closing mid-Match reports `quit` via a
-`keepalive` fetch. The server validates strictly (unknown fields dropped, sizes capped), adds `cc` from
-`CloudFront-Viewer-Country` (forwarded by the `/api/*` origin request policy), never the IP or full UA, writes
-`match`/`practice` to `match_details`, and emits one pure-JSON stdout line per record (no `console.log` prefix,
-so Logs Insights sees the fields; booleans as 0/1, `fail: "none"` on success; the attack list stays out of the
-log). Retention 180 days. Saved queries (`infra/lib/metrics-queries.ts`, folder `typing-game/`) include
-**P2P failure rate by browser/country** (the TURN / WebSocket-fallback decision), **Power-ups used and how often
-their user won**, and **How close Matches are per day** (the winner's Lives left). Kill switch:
-`METRICS_SAMPLE_RATE` in `infra/lib/backend-stack.ts` (0 = off; below 1, lines carry weight `w`). Faked stats
-are possible (collect-only).
+**Metrics** (`infra/lambda/api/metrics.ts`, client `src/metrics/`). The browser sends `POST report` with one record:
+`match` (my side of a Match, every Rematch its own, incl. the attack list and the power-ups: `pw` how many I won, `pu`
+the ones I used, in order; both null from a tab on a build before power-ups), `practice` (one per run, also when an
+opponent interrupts it or the tab closes: `run` the kind, `classic` or `powerUps`; `won` whether the player beat the
+computer, null in Classic or an unfinished run; `wq` whether a search was open when it ended; `pw` / `pu`, null in
+Classic), `p2p` (every connection attempt: ICE timeline, path type, time to connect, failure, candidates each side
+offered), `mm` (Matchmaking given up, with the wait; practising meanwhile is the same search, not a give-up) and
+`rematch` (how the offer was settled). `MetricsTracker` derives them from `ScreenFlow.onChange` (every state, also in
+background tabs); a tab closing mid-Match reports `quit` (Practice: its record, unfinished) via a `keepalive` fetch.
+The server validates strictly (unknown fields dropped, sizes capped), adds `cc` from `CloudFront-Viewer-Country`
+(forwarded by the `/api/*` origin request policy), never the IP or full UA, writes `match`/`practice` to
+`match_details`, and emits one pure-JSON stdout line per record (no `console.log` prefix, so Logs Insights sees the
+fields; booleans as 0/1, `fail: "none"` on success; the attack list stays out of the log). Retention 180 days. Saved
+queries (`infra/lib/metrics-queries.ts`, folder `typing-game/`) include **P2P failure rate by browser/country** (the
+TURN / WebSocket-fallback decision), **Power-ups used and how often their user won**, **How close Matches are per
+day** (the winner's Lives left) and **Practice kinds per day**. Kill switch: `METRICS_SAMPLE_RATE` in
+`infra/lib/backend-stack.ts` (0 = off; below 1, lines carry weight `w`). Faked stats are possible (collect-only).
 
 **Cost guardrails** (own CDK stack `Guardrails`, after `Backend` and `Static`). `guardrails` Lambda,
 three triggers: EventBridge (15 min) sums month-to-date CloudWatch usage (CloudFront requests/bytes,

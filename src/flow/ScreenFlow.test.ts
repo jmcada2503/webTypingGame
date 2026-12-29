@@ -932,3 +932,217 @@ describe('watching the flow', () => {
     expect(seen).toHaveLength(4);
   });
 });
+
+describe('Practice with power-ups, and Practice while waiting', () => {
+  const searching = (kind: 'public' | 'private' = 'public') => {
+    const ctx = setup();
+    ctx.flow.choose(kind);
+    ctx.flow.confirm();
+    return ctx;
+  };
+  const play = (flow: ScreenFlow) => flow.update(1.8);
+
+  test('the menu starts either kind; a plain choice is Classic', () => {
+    const { flow } = setup();
+    flow.practise('powerUps');
+    expect(flow.state()).toEqual({ screen: 'starting', mode: 'practice', run: { kind: 'powerUps', wait: null } });
+    const other = setup().flow;
+    other.choose('practice');
+    expect(other.state()).toMatchObject({ run: { kind: 'classic', wait: null } });
+  });
+
+  test('a run with power-ups ends won or lost; Classic is just over', () => {
+    for (const result of ['won', 'lost'] as const) {
+      const { flow } = setup();
+      flow.practise('powerUps');
+      play(flow);
+      flow.matchEnded(result);
+      expect(flow.state()).toMatchObject({ screen: 'end', mode: 'practice', result, run: { kind: 'powerUps' } });
+      flow.playAgain();
+      expect(flow.state()).toMatchObject({ screen: 'starting', run: { kind: 'powerUps' } });
+    }
+  });
+
+  test('practising while searching keeps the search open, and Esc goes back to it', () => {
+    const { flow, network } = searching();
+    flow.practise('classic');
+    play(flow);
+    expect(flow.state()).toMatchObject({ screen: 'match', mode: 'practice', run: { kind: 'classic', wait: { kind: 'public' } } });
+    flow.leavePractice();
+    expect(flow.state()).toMatchObject({ screen: 'waiting', kind: 'public', phase: 'searching' });
+    expect(network.calls).toEqual(['joinQueue:en']); // joined once, never left
+  });
+
+  test('the Invite link survives Practice, also when it arrives meanwhile', () => {
+    const { flow, network } = searching('private');
+    flow.practise('powerUps');
+    play(flow);
+    network.emit({ type: 'inviteCreated', link: 'x.net/#/m/abc' });
+    flow.leavePractice();
+    expect(flow.state()).toMatchObject({ screen: 'waiting', kind: 'private', inviteLink: 'x.net/#/m/abc' });
+    flow.practise('classic');
+    flow.leavePractice();
+    expect(flow.state()).toMatchObject({ inviteLink: 'x.net/#/m/abc' });
+  });
+
+  test('an opponent stops Practice at once: in the TV gap, while playing, and on its result', () => {
+    const stages: ((flow: ScreenFlow) => void)[] = [() => {}, play, (f) => (play(f), f.matchEnded('lost'))];
+    for (const stage of stages) {
+      const { flow, network } = searching();
+      flow.practise('powerUps');
+      stage(flow);
+      network.emit({ type: 'matched' });
+      expect(flow.state()).toMatchObject({ screen: 'waiting', kind: 'public', phase: 'connecting' });
+      network.emit({ type: 'connected' });
+      expect(flow.state()).toMatchObject({ screen: 'countdown', mode: 'versus' });
+      flow.update(5);
+      play(flow);
+      flow.matchEnded('won');
+      expect(flow.state()).toMatchObject({ screen: 'end', mode: 'versus', kind: 'public' });
+    }
+  });
+
+  test('a search that fails meanwhile shows its error', () => {
+    const lost = searching();
+    lost.flow.practise('classic');
+    lost.network.emit({ type: 'connectFailed' });
+    expect(lost.flow.state()).toMatchObject({ screen: 'error', reason: 'connectFailed', kind: 'public' });
+    const full = searching('private');
+    full.flow.practise('classic');
+    full.network.emit({ type: 'inviteInvalid', reason: 'expired' });
+    expect(full.flow.state()).toMatchObject({ screen: 'error', reason: 'inviteExpired', kind: 'private' });
+  });
+
+  test('news that is not about the search leaves the run alone', () => {
+    const { flow, network } = searching();
+    flow.practise('classic');
+    play(flow);
+    network.emit({ type: 'opponentLeft' });
+    network.emit({ type: 'rematch', message: 'cancel' });
+    expect(flow.state()).toMatchObject({ screen: 'match', mode: 'practice', run: { wait: { kind: 'public' } } });
+  });
+
+  test('play again keeps the search; the menu from there ends it', () => {
+    const { flow, network } = searching();
+    flow.practise('classic');
+    play(flow);
+    flow.matchEnded('lost');
+    flow.playAgain();
+    expect(flow.state()).toMatchObject({ screen: 'starting', run: { wait: { kind: 'public' } } });
+    play(flow);
+    flow.matchEnded('lost');
+    flow.backToMenu();
+    expect(screen(flow)).toBe('menu');
+    expect(network.calls).toEqual(['joinQueue:en', 'leave']);
+  });
+
+  test('Practice without a search: Esc goes to the menu and network events change nothing', () => {
+    const { flow, network } = setup();
+    flow.practise('classic');
+    play(flow);
+    network.emit({ type: 'matched' });
+    network.emit({ type: 'connected' });
+    expect(screen(flow)).toBe('match');
+    flow.leavePractice();
+    expect(screen(flow)).toBe('menu');
+    expect(network.calls).toEqual([]);
+  });
+
+  test('a run from the menu can start looking for an opponent without stopping, once', () => {
+    const { flow, network } = setup();
+    flow.setLanguage('es');
+    flow.practise('powerUps');
+    play(flow);
+    expect(flow.canSearch()).toBe(true);
+    flow.searchWhilePractising();
+    flow.searchWhilePractising();
+    expect(network.calls).toEqual(['joinQueue:es']);
+    expect(flow.canSearch()).toBe(false);
+    expect(flow.state()).toMatchObject({ screen: 'match', mode: 'practice', run: { wait: { kind: 'public' } } });
+    network.emit({ type: 'matched' });
+    expect(flow.state()).toMatchObject({ screen: 'waiting', kind: 'public', phase: 'connecting' });
+  });
+
+  test('a run from the menu can start with the search already open, unless the servers rest', () => {
+    const { flow, network } = setup();
+    flow.practise('classic', true);
+    expect(flow.state()).toEqual({ screen: 'starting', mode: 'practice', run: { kind: 'classic', wait: { kind: 'public' } } });
+    expect(network.calls).toEqual(['joinQueue:en']);
+    network.emit({ type: 'matched' });
+    expect(flow.state()).toMatchObject({ screen: 'waiting', kind: 'public', phase: 'connecting' });
+    const rest = setup();
+    rest.flow.setServersResting(true);
+    rest.flow.practise('classic', true);
+    expect(rest.flow.state()).toMatchObject({ screen: 'starting', run: { wait: null } });
+    expect(rest.network.calls).toEqual([]);
+  });
+
+  test('from the waiting screen the open search is kept, never joined twice', () => {
+    const { flow, network } = searching('private');
+    flow.practise('classic', true);
+    expect(flow.state()).toMatchObject({ run: { wait: { kind: 'private' } } });
+    expect(network.calls).toEqual(['createPrivate:en']);
+  });
+
+  test('an old Invite code is not used when a later run looks for anyone', () => {
+    const { flow, network } = setup();
+    flow.joinInvite('OLDCODE1');
+    flow.confirm();
+    flow.cancel();
+    flow.practise('classic');
+    play(flow);
+    flow.searchWhilePractising();
+    expect(network.calls).toEqual(['joinPrivate:OLDCODE1', 'leave', 'joinQueue:en']);
+  });
+
+  test('servers resting: the search ends, the run goes on and leaving it goes to the menu', () => {
+    const { flow, network } = searching();
+    flow.practise('classic');
+    play(flow);
+    flow.setServersResting(true);
+    expect(network.calls).toEqual(['joinQueue:en', 'leave']);
+    expect(flow.state()).toMatchObject({ screen: 'match', run: { wait: null } });
+    expect(flow.canSearch()).toBe(false);
+    flow.searchWhilePractising();
+    expect(network.calls).toHaveLength(2);
+    flow.leavePractice();
+    expect(flow.state()).toMatchObject({ screen: 'menu', serversResting: true });
+  });
+
+  test('Practice can not start once an opponent is found, nor leave an online Match', () => {
+    const { flow, network } = searching();
+    network.emit({ type: 'matched' });
+    flow.practise('classic');
+    expect(flow.state()).toMatchObject({ screen: 'waiting', phase: 'connecting' });
+    network.emit({ type: 'connected' });
+    flow.update(5);
+    play(flow);
+    flow.leavePractice();
+    flow.searchWhilePractising();
+    expect(flow.state()).toMatchObject({ screen: 'match', mode: 'versus' });
+  });
+
+  test('an Invite link opened on the result of a run ends the search it had', () => {
+    const { flow, network } = searching();
+    flow.practise('classic');
+    play(flow);
+    flow.matchEnded('lost');
+    flow.joinInvite('NEWCODE1');
+    expect(flow.state()).toMatchObject({ screen: 'howto', kind: 'private' });
+    expect(network.calls).toEqual(['joinQueue:en', 'leave']);
+  });
+
+  test('the time waited goes on through Practice and starts over with a new search', () => {
+    const { flow } = searching();
+    flow.update(20);
+    flow.practise('classic');
+    play(flow);
+    flow.update(10);
+    flow.leavePractice();
+    expect(flow.waitedSeconds()).toBeCloseTo(31.8);
+    flow.cancel();
+    flow.choose('public');
+    flow.confirm();
+    expect(flow.waitedSeconds()).toBe(0);
+  });
+});

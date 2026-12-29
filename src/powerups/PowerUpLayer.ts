@@ -11,7 +11,7 @@ import { StickyBar } from './stickyBar';
 import type { MatchPhase } from '../screens/ScreenHost';
 import type { ArenaEvent, Bullet, PowerUp, PowerUpId, PowerUpView, ViewFrame } from './types';
 
-/** Where the layer hears the Match: a `MatchSession`, or the dev page's session against the computer. */
+/** Where the layer hears the Match: a `MatchSession`, or a `PowerUpSession` against the computer. */
 export interface PowerUpSource {
   /** This frame's events, in order, each once. */
   takeArenaEvents(): ArenaEvent[];

@@ -8,8 +8,8 @@ export const FLIP = {
   launch: 0.35,
   /** Seconds upside down, the turn included. */
   seconds: 5,
-  /** How much slower the computer reads upside down. */
-  slowdown: 1.55,
+  /** How much slower the computer reads and types upside down. */
+  slowdown: 2.2,
 };
 
 /** Is this side's view upside down right now? (Not yet while the arrows are flying.) */

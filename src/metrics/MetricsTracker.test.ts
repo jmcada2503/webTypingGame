@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { FlowState, RematchState } from '../flow/types';
+import type { FlowState, OpenWait, PracticeKind, RematchState } from '../flow/types';
 import type { MatchDetails, MatchStats } from '../match/MatchEngine';
 import type { ConnectionRecord } from '../net/errors';
 import type { SoundSettings } from '../audio/soundSettings';
@@ -22,19 +22,27 @@ const connecting: FlowState = { screen: 'waiting', kind: 'public', phase: 'conne
 const countdown: FlowState = { screen: 'countdown', mode: 'versus', secondsLeft: 5 };
 const versus: FlowState = { screen: 'match', mode: 'versus', link: { status: 'ok' } };
 const practice: FlowState = { screen: 'match', mode: 'practice', link: { status: 'ok' } };
+/** The screens of a Practice run, with what the player waits for meanwhile. */
+const run = (kind: PracticeKind, wait: OpenWait | null = null) => ({
+  starting: { screen: 'starting', mode: 'practice', run: { kind, wait } } as FlowState,
+  playing: { screen: 'match', mode: 'practice', link: { status: 'ok' }, run: { kind, wait } } as FlowState,
+  end: (result: 'practiceOver' | 'won' | 'lost'): FlowState => ({ screen: 'end', mode: 'practice', result, run: { kind, wait } }),
+});
+const PUBLIC: OpenWait = { kind: 'public' };
 const end = (result: 'won' | 'lost' | 'peace', rematch: RematchState = { status: 'available', secondsLeft: 10 }): FlowState => ({ screen: 'end', mode: 'versus', result, kind: 'public', rematch });
 
 function setup() {
   let now = 1_790_000_000_000;
   let sound: SoundSettings = { master: 0.8, effects: 1, music: 0.4, keyClicks: true, muted: false };
   let details = DETAILS;
+  let practicePowerUps: { won: number; used: string[] } | null | undefined;
   const reports: MetricRecord[] = [];
   const tracker = new MetricsTracker({
     report: (r) => reports.push(r),
     language: () => 'es',
     now: () => now,
     match: () => ({ stats: STATS, details }),
-    practice: () => ({ result: PRACTICE, missed: ['casa'] }),
+    practice: () => ({ result: PRACTICE, missed: ['casa'], powerUps: practicePowerUps }),
     online: () => ({ matchId: 'abc123', lang: 'es', rttMs: 41.6 }),
     randomId: () => 'run123',
     sound: () => sound,
@@ -43,7 +51,8 @@ function setup() {
   const wait = (ms: number) => (now += ms);
   const setSound = (s: SoundSettings) => (sound = s);
   const setPowerUps = (powerUps: MatchDetails['powerUps']) => (details = { ...DETAILS, powerUps });
-  return { tracker, reports, go, wait, setSound, setPowerUps };
+  const setPracticePowerUps = (powerUps: typeof practicePowerUps) => (practicePowerUps = powerUps);
+  return { tracker, reports, go, wait, setSound, setPowerUps, setPracticePowerUps };
 }
 
 describe('a Match', () => {
@@ -154,6 +163,163 @@ describe('Practice', () => {
     const { reports, go } = setup();
     go(menu, { screen: 'starting', mode: 'practice' }, practice, { screen: 'end', mode: 'practice', result: 'practiceOver' });
     expect(reports).toEqual([expect.objectContaining({ t: 'practice', rid: 'run123', lang: 'es', dur: 80, active: 70, wpm: 34.3, missed: ['casa'], calib: 3 })]);
+  });
+
+  const only = (reports: MetricRecord[], t: MetricRecord['t']) => reports.filter((r) => r.t === t);
+
+  it('Classic says so, with nothing about winning or power-ups', () => {
+    const { reports, go } = setup();
+    const r = run('classic');
+    go(menu, r.starting, r.playing, r.end('practiceOver'));
+    expect(reports).toEqual([expect.objectContaining({ t: 'practice', run: 'classic', won: null, wq: false, pw: null, pu: null })]);
+  });
+
+  it('with power-ups: who won and the power-ups, as Practice and never as a Match', () => {
+    const { reports, go, setPracticePowerUps } = setup();
+    setPracticePowerUps({ won: 3, used: ['ink', 'rocket'] });
+    const r = run('powerUps');
+    go(menu, r.starting, r.playing, r.end('won'), r.starting, r.playing, r.end('lost'), menu);
+    expect(reports).toEqual([
+      expect.objectContaining({ t: 'practice', run: 'powerUps', won: true, wq: false, pw: 3, pu: ['ink', 'rocket'] }),
+      expect.objectContaining({ t: 'practice', run: 'powerUps', won: false }),
+    ]);
+  });
+
+  it('a very long run keeps the first 40 power-ups used', () => {
+    const { reports, go, setPracticePowerUps } = setup();
+    setPracticePowerUps({ won: 50, used: Array(45).fill('ink') });
+    const r = run('powerUps');
+    go(menu, r.starting, r.playing, r.end('won'));
+    expect(reports[0]).toMatchObject({ pw: 50, pu: Array(40).fill('ink') });
+  });
+
+  it('left with Esc: reported, nobody won', () => {
+    const { reports, go } = setup();
+    const r = run('powerUps');
+    go(menu, r.starting, r.playing, menu);
+    expect(reports).toEqual([expect.objectContaining({ t: 'practice', won: null })]);
+  });
+
+  it('an opponent interrupting it: reported once, unfinished, with a search open', () => {
+    const { reports, go } = setup();
+    const r = run('powerUps', PUBLIC);
+    go(menu, howto(5), searching, r.starting, r.playing, searching, connecting, countdown, versus, end('won'));
+    expect(only(reports, 'practice')).toEqual([expect.objectContaining({ run: 'powerUps', won: null, wq: true })]);
+    expect(only(reports, 'match')).toHaveLength(1);
+  });
+
+  it('the tab closing: reported once, also when the page comes back and the run goes on', () => {
+    const { tracker, reports, go } = setup();
+    const r = run('powerUps', PUBLIC);
+    go(menu, howto(5), searching, r.starting, r.playing);
+    tracker.pageHidden();
+    tracker.pageHidden();
+    expect(reports).toEqual([expect.objectContaining({ t: 'practice', won: null, wq: true })]);
+    go(r.end('won'));
+    expect(reports).toHaveLength(1);
+    go(r.starting, r.playing, r.end('lost'));
+    expect(only(reports, 'practice')).toHaveLength(2);
+  });
+
+  it('the tab closing on the results reports nothing more', () => {
+    const { tracker, reports, go } = setup();
+    const r = run('classic');
+    go(menu, r.starting, r.playing, r.end('practiceOver'));
+    tracker.pageHidden();
+    expect(reports).toHaveLength(1);
+  });
+});
+
+describe('Practice while a search is open', () => {
+  const waiting = run('classic', PUBLIC);
+  const alone = run('classic');
+  const giveUps = (reports: MetricRecord[]) => reports.filter((r) => r.t === 'mm');
+
+  it('is one search: practising is no give-up, and the wait covers all of it, with the how-to choice', () => {
+    const { reports, go, wait } = setup();
+    go(menu, howto(20), searching);
+    wait(4000);
+    go(waiting.starting, waiting.playing);
+    wait(60_000);
+    go(waiting.end('practiceOver'), waiting.starting, waiting.playing);
+    wait(10_000);
+    go(searching);
+    wait(1000);
+    go(connecting, countdown, versus, end('won'));
+    expect(giveUps(reports)).toEqual([]);
+    expect(reports.find((r) => r.t === 'match')).toMatchObject({ wait: 75_000, howto: 'skipped' });
+  });
+
+  it('an opponent found from the run itself', () => {
+    const { reports, go, wait } = setup();
+    go(menu, howto(0), searching, waiting.starting, waiting.playing);
+    wait(8000);
+    go(countdown, versus, end('won'));
+    expect(giveUps(reports)).toEqual([]);
+    expect(reports.find((r) => r.t === 'match')).toMatchObject({ wait: 8000, howto: 'auto' });
+  });
+
+  it('back on the waiting screen, then leaving: one give-up with the whole wait', () => {
+    const { reports, go, wait } = setup();
+    go(menu, howto(5), searching);
+    wait(1000);
+    go(waiting.starting, waiting.playing);
+    wait(2000);
+    go(searching);
+    wait(3000);
+    go(menu);
+    expect(giveUps(reports)).toEqual([{ t: 'mm', kind: 'public', lang: 'es', wait: 6000, why: 'left' }]);
+  });
+
+  it('leaving from the results', () => {
+    const { reports, go, wait } = setup();
+    go(menu, howto(5), searching, waiting.starting, waiting.playing, waiting.end('practiceOver'));
+    wait(5000);
+    go(menu);
+    expect(giveUps(reports)).toEqual([expect.objectContaining({ wait: 5000, why: 'left' })]);
+  });
+
+  it('the search failing', () => {
+    const { reports, go } = setup();
+    go(menu, howto(5), searching, waiting.starting, waiting.playing, searching, { screen: 'error', reason: 'connectFailed', kind: 'public' });
+    expect(giveUps(reports)).toEqual([expect.objectContaining({ why: 'error' })]);
+  });
+
+  it('servers going to rest: the search ends there and then, the run goes on and is reported at its own end', () => {
+    const { reports, go, wait } = setup();
+    go(menu, howto(5), searching, waiting.starting, waiting.playing);
+    wait(7000);
+    go(alone.playing);
+    expect(reports).toEqual([expect.objectContaining({ t: 'mm', wait: 7000, why: 'resting' })]);
+    wait(9000);
+    go(alone.end('practiceOver'), { ...menu, serversResting: true });
+    expect(reports.map((r) => r.t)).toEqual(['mm', 'practice']);
+    expect(reports[1]).toMatchObject({ wq: false });
+  });
+
+  it('a search begun from the run: the wait starts there, with no how-to', () => {
+    const { reports, go, wait } = setup();
+    go(menu, howto(20), searching, menu, alone.starting, alone.playing);
+    wait(30_000);
+    go(waiting.playing);
+    wait(12_000);
+    go(waiting.end('practiceOver'));
+    wait(3000);
+    go(searching, connecting, countdown, versus, end('won'));
+    expect(giveUps(reports)).toHaveLength(1); // the first search, left
+    expect(reports.find((r) => r.t === 'practice')).toMatchObject({ wq: true });
+    expect(reports.find((r) => r.t === 'match')).toMatchObject({ kind: 'public', wait: 15_000, howto: null });
+  });
+
+  it('a Private wait: its Invite link arriving changes nothing', () => {
+    const { reports, go, wait } = setup();
+    go(menu, { ...howto(5), kind: 'private' } as FlowState, { ...searching, kind: 'private' } as FlowState);
+    wait(1000);
+    go(run('powerUps', { kind: 'private' }).playing, run('powerUps', { kind: 'private', inviteLink: 'https://x/#/m/a' }).playing);
+    expect(reports).toEqual([]);
+    wait(1000);
+    go(menu);
+    expect(giveUps(reports)).toEqual([expect.objectContaining({ kind: 'private', wait: 2000 })]);
   });
 });
 

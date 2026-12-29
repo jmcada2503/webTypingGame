@@ -12,19 +12,25 @@ Which screen the player is on and how they move between screens: menu, how-to, w
 
 | Screen | Details | Leaves when |
 |---|---|---|
-| `menu` | `serversResting`, `language` | `choose(...)`, `joinInvite(code)` |
+| `menu` | `serversResting`, `language` | `choose(...)`, `practise(kind)`, `joinInvite(code)` |
 | `howto` | `kind`, `secondsLeft` | `confirm()` (Enter) or after 30 s |
-| `waiting` | `kind`, `phase` (`searching` / `connecting`), `inviteLink` (Private) | `cancel()` (Q), `matched` then `connected`, errors, opponent leaves |
+| `waiting` | `kind`, `phase` (`searching` / `connecting`), `inviteLink` (Private) | `cancel()` (Q), `practise(kind)` (while `searching`), `matched` then `connected`, errors, opponent leaves |
 | `countdown` | `mode`, `secondsLeft` (5 s) | ends into `starting` |
-| `starting` | `mode` | the screen-off / black / screen-on gap (1.8 s); the Match begins when it ends |
-| `match` | `mode` | `matchEnded(result)` (called by the app), the opponent leaves |
-| `end` | Practice: `result: practiceOver`. Online: `result` (`won` / `lost` / `peace`), `kind`, `rematch` | Rematch, `searchAgain()`, `backToMenu()`, `playAgain()` (Practice) |
+| `starting` | `mode`, `run` (Practice) | the screen-off / black / screen-on gap (1.8 s); the Match begins when it ends |
+| `match` | `mode`, `link`, `run` (Practice) | `matchEnded(result)` (called by the app), the opponent leaves, `leavePractice()` (Practice, Esc) |
+| `end` | Practice: `result` (`practiceOver`, or `won` / `lost` with power-ups), `run`. Online: `result` (`won` / `lost` / `peace`), `kind`, `rematch` | Rematch, `searchAgain()`, `backToMenu()`, `playAgain()` and `leavePractice()` (Practice) |
 | `opponentLeft` | `during` (`waiting` / `countdown` / `match`), `youWin` (only in the Match), `kind` | `searchAgain()` (Public), `backToMenu()` |
 | `error` | `reason`: `connectFailed`, `inviteFull`, `inviteExpired`; `kind` | `searchAgain()` (Public connect error), `backToMenu()` |
 
 ## Rules
 
-- **Practice:** menu → the `starting` gap (TV off, 1 s black, TV on; **no Countdown, no how-to**) → Match, no network. Ends in a results screen (play again / menu); play again goes straight to the gap again.
+- **Practice:** menu → the `starting` gap (TV off, 1 s black, TV on; **no Countdown, no how-to**) → Match. `practise(kind)` starts it: `classic`, or `powerUps` against the computer. Ends in a results screen; play again goes straight to the gap again, with the same kind.
+- **Practice while waiting:** `run.wait` is the search (or Invite) that stays open behind the run, null when there is none. `searchOf(state)` gives the open search, on the waiting screen or behind Practice.
+  - `practise(kind)` from a wait that is still `searching` keeps it open: nothing is sent to the network.
+  - `searchWhilePractising()` joins the Public queue from a run's results, or as a run starts from the menu (`practise(kind, true)`), with no how-to; only if `canSearch()` (no search open, servers not resting).
+  - `matched`, `connected` or a search that fails stops Practice at once, in the gap, in the run or on the results, and goes on as from the waiting screen.
+  - `leavePractice()` goes back to the open search, else to the menu. `backToMenu()` on the results ends the search.
+  - `waitedSeconds()` is the time of the whole search, Practice included.
 - **Public:** how-to → `joinQueue(language)` → `matched` (connecting, 10 s to be confirmed or `connectFailed`) → `connected` → Countdown → `starting` → Match.
 - **Private:** host: `createPrivate` → `inviteCreated` shows the link. Guest: `joinInvite(code)` skips the menu, then how-to, then `joinPrivate(code)`; a full or expired link is an error screen. `cancel()` and leaving are quiet (`network.leave()`).
 - **The opponent leaves** (`opponentLeft`, or `opponentDisconnected` outside a Match): the `opponentLeft` screen, `youWin` true only in the Match. In a Match the state carries `link`: `ok`, `away{secondsLeft, losses}` (their signal is lost: **10 s** of grace, then the player wins) or `back{secondsLeft}` (they are back: `opponentReconnected{resumeIn}` starts a **5 s** resume countdown that ends at the same moment on both sides; the grace is paused). Everything is held while `link` is not `ok`. A drop during `back` counts as another loss. **The 3rd signal loss in a Match gives no grace**: `opponentLeft` at once with `keptDropping: true` (losses are counted per Match, reset at each Countdown). Rematch is not offered on `opponentLeft`.
@@ -38,7 +44,7 @@ Which screen the player is on and how they move between screens: menu, how-to, w
   - **Opponent leaves** → `opponentLeft`. A proposal that arrived in time stays open past the window.
   - **Hold:** `holdRematch(true)` pauses all Rematch clocks; the host holds them while an ending scene plays and releases them when the end screen swaps in, so the player gets the full window.
   - Timings are `FlowConfig` (`rematchWindowSeconds`, `rematchAnswerSeconds`, `rematchNoticeSeconds`). Network messages: `propose`, `accept`, `decline`, `cancel`.
-- **Servers resting:** `setServersResting(true)` blocks Public, Private and invite joining on the menu (Practice works) and sends a how-to or a still-searching wait back to the menu. A Countdown, Match or Rematch already under way is not interrupted.
+- **Servers resting:** `setServersResting(true)` blocks Public, Private and invite joining on the menu (Practice works) and sends a how-to or a still-searching wait back to the menu. In Practice only the search ends: the run goes on and leaving it goes to the menu. A Countdown, Match or Rematch already under way is not interrupted.
 
 ## Wiring it
 

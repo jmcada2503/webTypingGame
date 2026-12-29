@@ -63,6 +63,14 @@ describe('the crawlable text', () => {
   });
 });
 
+describe('the crawlable text about Practice', () => {
+  test('names both kinds and says it can be played while waiting', () => {
+    const mode = (lang: 'en' | 'es') => PAGE_TEXT[lang].modes[0];
+    expect(mode('en')).toMatch(/^Practice: .*computer.*power-ups.*while you wait/);
+    expect(mode('es')).toMatch(/^Práctica: .*ordenador.*potenciadores.*mientras esperas/);
+  });
+});
+
 describe('the sitemap', () => {
   const xml = sitemapXml();
 

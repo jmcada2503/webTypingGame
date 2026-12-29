@@ -57,6 +57,16 @@ export class ScreenTransition {
     return true;
   }
 
+  /** Take over from whatever is running, whose swap no longer happens. With the picture (almost) gone, swap right now. */
+  cut(effect: TransitionEffect, onSwap: () => void) {
+    const gone = this.level > 0.5;
+    this.effect = null;
+    this.start(effect, 0, onSwap);
+    if (!gone) return;
+    this.phase = 'in';
+    onSwap();
+  }
+
   update(dt: number) {
     let left = dt;
     while (this.effect) {

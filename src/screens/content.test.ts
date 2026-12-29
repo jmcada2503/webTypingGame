@@ -189,7 +189,7 @@ describe('Practice verdict', () => {
 });
 
 describe('Practice session best', () => {
-  /** A stand-in for sessionStorage. */
+  /** A stand-in for localStorage. */
   const memory = () => {
     const items = new Map<string, string>();
     return { getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => void items.set(k, v) };

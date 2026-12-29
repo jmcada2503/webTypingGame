@@ -137,6 +137,8 @@ export interface PowerUp {
    * runs in both browsers, so it must give the same words in both: nothing random.
    */
   modifyShot?(shots: BulletSpec[], me: Side, foe: Side, arena: Arena): BulletSpec[];
+  /** What a glowing word of this power-up tends to give to the player who types it. */
+  glowFavors?: PowerUpId;
   /** Every frame. */
   update?(dt: number, arena: Arena): void;
   /** Speed of a word flying at `side`: 1 normal, 0 stopped. Multiplied over all power-ups. */

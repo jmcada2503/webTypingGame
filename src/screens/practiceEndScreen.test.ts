@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { FakeBackend } from '../flow/FakeNetwork';
 import { ScreenFlow } from '../flow/ScreenFlow';
 import type { FlowState } from '../flow/types';
@@ -13,7 +13,7 @@ const END: EndState = { screen: 'end', mode: 'practice', result: 'practiceOver' 
 const RUN: PracticeResult = { survivedSeconds: 95, activeSeconds: 90, wordsTyped: 60, lettersTyped: 320, wrongSubmits: 4, accuracy: 0.94, averagePace: 3.5, peakPace: 5, wpm: 42, calibrationPace: 3, startLevel: 10, currentLevel: 60 };
 const FRAME = 1 / 60;
 
-/** A `sessionStorage` stand-in, optionally holding a best score already. */
+/** A `localStorage` stand-in, optionally holding a best score already. */
 const storage = (best?: number) => {
   const data = new Map<string, string>(best === undefined ? [] : [['practice.best', String(best)]]);
   return { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
@@ -69,6 +69,14 @@ describe('Practice game over: the score count-up', () => {
     const beaten = gameOver({ best: 1e9 });
     beaten.run(3);
     expect(beaten.ids()).not.toContain('newBest');
+  });
+
+  test('the best score is kept in the browser for the next visit, not only while the tab is open', () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
+    practiceEndScreen(new ScreenFlow(new FakeBackend().connect()), () => RUN).enter(END);
+    vi.unstubAllGlobals();
+    expect(kept.get('practice.best')).toBe(String(practiceScore(RUN)));
   });
 
   test('a score of 0 makes no sound', () => {
