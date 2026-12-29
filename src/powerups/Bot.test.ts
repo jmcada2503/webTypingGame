@@ -12,8 +12,13 @@ beforeAll(async () => {
 });
 
 const STEP = 1 / 30;
-/** Seeded, so every run is the same. */
-const seeded = (s: number) => () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
+/** Seeded, so every run is the same. Well mixed (mulberry32): with a plainer one, Matches with seeds in a row come out alike. */
+const seeded = (seed: number) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
 
 /** The computer against someone whose speed we set; nobody loses Lives. */
 function setup(settings: Partial<BotSettings>, powerUps: readonly PowerUp[] = []) {

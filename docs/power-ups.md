@@ -39,7 +39,7 @@ A word that goes back (Return, Big Bang) keeps what it was: a Giant word still t
 
 All the numbers are in `RULES` (`Arena.ts`). They were settled by playing and by simulating Matches between players of different speeds, so change them there and nowhere else.
 
-**Standing.** How a player is doing decides their chances. Fewer Lives than the opponent is `behind`, more is `ahead`. With the same Lives, the player whose Pace is lower by `paceGap` (0.7 letters per second) or more is behind; closer than that, both are `even`. It is worked out again each time it is needed.
+**Standing.** How a player is doing decides their chances. Fewer Lives than the opponent is `behind`, more is `ahead`. With the same Lives, the player with more words to defend against is behind (`wordGap`: how many more), the glowing word they just typed included. With as many words, the one whose Pace is lower by `paceGap` (0.7 letters per second) or more is behind; closer than that both are `even`.
 
 **Which words glow.** Each normal Shot has a chance to glow for the player it flies at, by that player's Standing:
 

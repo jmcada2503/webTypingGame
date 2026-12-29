@@ -70,7 +70,7 @@ A Power-up that was used and is waiting on the Attack word: it goes out with the
 _Avoid_: Armed, charged, active
 
 **Standing**:
-How a player is doing against the opponent right now: ahead, even or behind. Lives decide; with the same Lives, a clearly lower Pace is behind. It sets how often words glow and which Power-ups are likely.
+How a player is doing against the opponent right now: ahead, even or behind. Lives decide; with the same Lives, more Word bullets to defend against is behind; with as many, a clearly lower Pace. It sets how often words glow and which Power-ups are likely.
 _Avoid_: Rank, position, score
 
 **Rescue**:

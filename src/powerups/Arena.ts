@@ -24,7 +24,9 @@ export const RULES = {
   glow: { ahead: 1 / 5, even: 1 / 4, behind: 1 / 3 } as Record<Standing, number>,
   /** One of the first this many always glows. */
   glowWithin: 3,
-  /** Same Lives: this much lower Pace (letters / s) counts as behind. */
+  /** Same Lives: this many more words to defend against counts as behind. */
+  wordGap: 1,
+  /** Same Lives and as many words flying: this much lower Pace (letters / s) counts as behind. */
   paceGap: 0.7,
   /**
    * A rescue: losing, with at least `words` still flying at me besides the glowing one just typed. Then what I win is
@@ -203,8 +205,10 @@ export class Arena {
         return this.emit({ type: 'absorbed', side, bullet: target, by: keeper.id });
       }
       side.stats.destroyed++;
+      // How the player is doing is judged with the word they just typed still there.
+      const prize = target.glow ? (this.favored(side, target) ?? this.roll(side, target)) : null;
       this.destroy(side, target, 'typed');
-      if (target.glow) this.win(side, this.favored(side, target) ?? undefined);
+      if (prize) this.win(side, prize);
     } else if (side.attackWord && isWord(word, side.attackWord)) this.fire(side);
     else {
       side.stats.wrong++;
@@ -308,16 +312,19 @@ export class Arena {
 
   // ---- winning power-ups ----
 
+  /** Fewer Lives is behind; with the same, more words to defend against; with as many, a clearly lower Pace. */
   standing(side: Side): Standing {
     const o = this.other(side);
     if (side.lives !== o.lives) return side.lives < o.lives ? 'behind' : 'ahead';
+    const more = side.bullets.length - o.bullets.length;
+    if (Math.abs(more) >= RULES.wordGap) return more > 0 ? 'behind' : 'ahead';
     if (Math.abs(side.pace - o.pace) < RULES.paceGap) return 'even';
     return side.pace < o.pace ? 'behind' : 'ahead';
   }
 
-  /** Losing, with a lot of words on screen. */
-  needsRescue(side: Side) {
-    return RULES.rescue.on && this.standing(side) === 'behind' && side.bullets.length >= RULES.rescue.words;
+  /** Losing, with a lot of words on screen, `typed` (the one being typed right now) not counted. */
+  needsRescue(side: Side, typed: Bullet | null = null) {
+    return RULES.rescue.on && this.standing(side) === 'behind' && side.bullets.filter((b) => b !== typed).length >= RULES.rescue.words;
   }
 
   /** How likely this one still is for `side`: strong ones get rarer with each use, for that player only. */
@@ -325,8 +332,8 @@ export class Arena {
     return this.powerUp(id).strength === 'strong' ? RULES.fade ** (side.used.get(id) ?? 0) : 1;
   }
 
-  /** Pick a power-up for `side` by the odds of how it is doing. */
-  roll(side: Side): PowerUpId | null {
+  /** Pick a power-up for `side` by the odds of how it is doing; `typed` is the glowing word that wins it. */
+  roll(side: Side, typed: Bullet | null = null): PowerUpId | null {
     const odds = RULES.odds[this.standing(side)];
     let can = this.powerUps.filter((p) => p.canWin?.(side, this.other(side), this) ?? true);
     if (can.length === 0) return null;
@@ -335,7 +342,7 @@ export class Arena {
       can = can.filter((p) => p.id !== 'extralife'); // that was its chance
       if (can.length === 0) return null;
     }
-    if (this.needsRescue(side)) {
+    if (this.needsRescue(side, typed)) {
       const r = this.random();
       const has = (x: PowerUpId) => can.some((p) => p.id === x);
       const bigbang = has('bigbang') ? RULES.rescue.bigbang * this.fading(side, 'bigbang') : 0;
