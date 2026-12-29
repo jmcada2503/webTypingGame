@@ -15,10 +15,11 @@ import type { AttackWordSource } from './types';
  */
 
 /**
- * Bump on any change to the mixing, the choice rule or `DIFFICULTY`. The handshake should compare it
+ * Bump on any change to the mixing, the choice rule or `DIFFICULTY`, and to what the players' engines tell each other
+ * (`NetEvent`) or how a power-up changes a Shot. The handshake should compare it
  * (with `listVersion`) so two clients on different builds don't flag each other as cheaters.
  */
-export const ATTACK_PICKER_VERSION = 2;
+export const ATTACK_PICKER_VERSION = 3;
 
 /**
  * Where each Match on one connection starts its Attack-word indices: Match k (0 = the first, then each

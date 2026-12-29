@@ -1,3 +1,36 @@
+import type { PaletteColor } from '../render/AsciiRenderer';
+
+/** How a power-up changes the look of one flying word. What is left out stays as normal. */
+export interface WordLook {
+  /** Color of the letters not typed yet. */
+  color: PaletteColor;
+  /** x the normal size. */
+  scale: number;
+  /** Radians. */
+  rotation: number;
+  /** Moved from its flight path, in letter heights (right, up). */
+  dx: number;
+  dy: number;
+  /** 0..1 */
+  opacity: number;
+  /** Always under the other words, unless it is the only one being typed (Giant word). */
+  behind: boolean;
+  /** Ignore the flight path: center at this grid cell, with letters `rows` grid rows high. */
+  at: { col: number; row: number; rows: number } | null;
+  /**
+   * Draw around (or behind) the letters on the word's own canvas. `padX` / `padY`: extra room on each side, in letter
+   * heights. Redrawn when `key` changes, so put the animation step in it. The box is the letters' area, in px.
+   */
+  decor: {
+    key: string;
+    padX: number;
+    padY: number;
+    draw(g: CanvasRenderingContext2D, box: { x: number; y: number; w: number; h: number; em: number }): void;
+    /** Moves letter `i` from its place: `dx` in letter widths, `up` in letter heights, `turn` in radians. */
+    letter?(i: number): { dx: number; up: number; turn: number };
+  } | null;
+}
+
 /** One Word bullet as the game sees it. */
 export interface WordBulletState {
   /** Stable id assigned by the session; the view tracks visuals by it. */
@@ -5,6 +38,8 @@ export interface WordBulletState {
   word: string;
   /** Flight: 0 = leaving the Enemy ship, 1 = reaching the Cockpit. */
   flight: number;
+  /** Power-ups only: how it looks different from a normal word. */
+  look?: Partial<WordLook>;
 }
 
 /** One Shot: an Attack word the player fired, flying as a Word bullet in the opponent's game. */
@@ -45,6 +80,13 @@ export interface GameViewState {
   /** Each player's Pace: letters of correct words (Word bullets destroyed + Attack words fired) per second, recent. */
   pace: { player: number; enemy: number };
   idle: IdleViewState;
+  /** Power-ups only: the word with the bar under it (see `StickyBar`). Undefined: the nearest one. */
+  nextId?: string | null;
+  /**
+   * Power-ups only: one waits on the Attack word, which is drawn bigger, centered and in this color. `rows`: raised by
+   * this many grid rows, to leave room under it.
+   */
+  loaded?: { scale: number; color: PaletteColor; rows: number } | null;
 }
 
 /**

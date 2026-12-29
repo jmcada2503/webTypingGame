@@ -58,6 +58,8 @@ export interface AudioEngineOptions<C extends ContextLike, Id extends string> {
   /** Makes the AudioContext; returning null or throwing means no audio (the game plays silent). */
   createContext: () => C | null;
   sounds: Record<Id, SoundDef>;
+  /** Sounds not needed at once: `renderNext` renders them one by one, so the first key press doesn't wait for them. */
+  later?: readonly string[];
   settings: SoundSettings;
   random?: () => number;
 }
@@ -74,7 +76,9 @@ export class AudioEngine<C extends ContextLike = ContextLike, Id extends string 
   private readonly buses: Buses | null = null;
   private readonly sounds: Record<Id, SoundDef>;
   private readonly random: () => number;
-  /** Each sound's variants, rendered once the audio first runs. */
+  /** The `later` sounds still to render. */
+  private readonly later: Set<string>;
+  /** Each sound's variants, rendered once the audio first runs (the `later` ones after that). */
   private buffers: Map<Id, BufferLike[]> | null = null;
   /** Each sound's plays still sounding, oldest first. */
   private readonly voices = new Map<Id, SourceLike[]>();
@@ -82,6 +86,7 @@ export class AudioEngine<C extends ContextLike = ContextLike, Id extends string 
 
   constructor(opts: AudioEngineOptions<C, Id>) {
     this.sounds = opts.sounds;
+    this.later = new Set(opts.later);
     this.random = opts.random ?? Math.random;
     const ctx = (this.ctx = tryCreate(opts.createContext));
     if (!ctx) return;
@@ -113,7 +118,7 @@ export class AudioEngine<C extends ContextLike = ContextLike, Id extends string 
 
   /** Play a sound once (nothing while the audio is blocked). */
   play(id: Id) {
-    const list = this.ready()?.get(id);
+    const list = this.buffersOf(id);
     const def = this.sounds[id];
     if (!list?.length || !def) return;
     const ctx = this.ctx!;
@@ -150,7 +155,7 @@ export class AudioEngine<C extends ContextLike = ContextLike, Id extends string 
       if (loop.target !== level) fadeTo(ctx!, loop.level, (loop.target = level));
       return;
     }
-    const buffer = this.ready()?.get(id)?.[0];
+    const buffer = this.buffersOf(id)?.[0];
     const def = this.sounds[id];
     if (!buffer || !def) return;
     const src = ctx!.createBufferSource();
@@ -176,12 +181,28 @@ export class AudioEngine<C extends ContextLike = ContextLike, Id extends string 
     if (!ctx || ctx.state !== 'running') return null;
     if (!this.buffers) {
       this.buffers = new Map();
-      for (const [id, def] of Object.entries(this.sounds) as [Id, SoundDef][]) {
-        const made = def.render();
-        this.buffers.set(id, (Array.isArray(made) ? made : [made]).map((data) => toBuffer(ctx, data)));
-      }
+      for (const id of Object.keys(this.sounds) as Id[]) if (!this.later.has(id)) this.render(ctx, this.buffers, id);
     }
     return this.buffers;
+  }
+
+  /** Render one of the `later` sounds, if any is left and the audio runs. Call it every frame. */
+  renderNext() {
+    const [id] = this.later;
+    if (id !== undefined) this.buffersOf(id as Id);
+  }
+
+  /** A sound's variants; a `later` one still not rendered is rendered now. */
+  private buffersOf(id: Id): BufferLike[] | undefined {
+    const buffers = this.ready();
+    if (buffers && this.later.has(id)) this.render(this.ctx!, buffers, id);
+    return buffers?.get(id);
+  }
+
+  private render(ctx: C, buffers: Map<Id, BufferLike[]>, id: Id) {
+    this.later.delete(id);
+    const made = this.sounds[id]?.render() ?? [];
+    buffers.set(id, (Array.isArray(made) ? made : [made]).map((data) => toBuffer(ctx, data)));
   }
 
   /** The browser holds the audio until the player presses a key (no sound plays until then). */

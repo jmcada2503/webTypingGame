@@ -61,6 +61,33 @@ describe('delivery', () => {
     expect(eventsB).toEqual([]);
   });
 
+  it('drops an event that is no message at all, and still delivers the next one', () => {
+    const { chB, b, gotB } = setup();
+    const heard: NetEvent[] = [];
+    b.toMatchTransport().onEvent((e) => heard.push(e));
+    chB.onmessage?.({ data: JSON.stringify({ k: 'm', id: 'x:1', n: 1, b: null }) });
+    chB.onmessage?.({ data: JSON.stringify({ k: 'm', id: 'x:2', n: 2, b: shot(0) }) });
+    expect(gotB).toEqual([shot(0)]);
+    expect(heard).toEqual([shot(0)]);
+  });
+
+  it('lets every power-up message through to the Match', () => {
+    const { timers, a, b } = setup();
+    const heard: NetEvent[] = [];
+    b.toMatchTransport().onEvent((e) => heard.push(e));
+    const events: NetEvent[] = [
+      { type: 'power', id: 'ink' },
+      { type: 'word', i: 1, now: 'gone', by: 'bigbang' },
+      { type: 'throw', i: 't0', word: 'planet', lives: 2, power: 'giant', slow: 1.7 },
+      { type: 'back', i: 't1', from: 1 },
+      { type: 'lives', lives: 2 },
+      { type: 'fx', id: 'return', name: 'back', data: {} },
+    ];
+    events.forEach((e) => a.send(e));
+    timers.advance(100);
+    expect(heard).toEqual(events);
+  });
+
   it('exposes only Match events to the Match', () => {
     const { timers, a, b } = setup();
     const matchEvents: NetEvent[] = [];

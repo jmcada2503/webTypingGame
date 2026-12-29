@@ -55,6 +55,20 @@ export const METRICS_QUERIES: Record<string, string> = {
 | stats sum(invalid) as rejected, sum(near) as nearMisses, count(*) as reports by bin(1d) as day
 | sort day desc`,
 
+  // One row per power-up. A Match where I used it twice is two uses but counts once for winning. Only decided Matches,
+  // so 50 % is even; the player who is behind wins the strong ones more often, so those can sit below 50 % and still help.
+  "Power-ups used and how often their user won": `filter t = "match" and ispresent(pu.0) and (end = "won" or end = "lost")
+| fields jsonParse(@message) as m
+| unnest m.pu into powerUp
+| stats count(*) as uses, sum(end = "won") as won by powerUp, mid, n, pid
+| stats sum(uses) as timesUsed, count(*) as playersWhoUsedIt, 100 * sum(won > 0) / count(*) as userWonPct by powerUp
+| sort timesUsed desc`,
+
+  // The winner's report only, so each Match counts once. Fewer Lives left (1 is the least) = a closer Match.
+  "How close Matches are per day": `filter t = "match" and end = "won"
+| stats count(*) as matches, avg(lives) as winnerLivesLeft, 100 * sum(lives = 1) / count(*) as wonOnLastLifePct, avg(pw) as winnerPowerUps by bin(1d) as day
+| sort day desc`,
+
   "Sound settings": `filter (t = "match" or t = "practice") and vol >= 0
 | stats count(*) as runs, 100 * sum(mute) / count(*) as mutedPct, 100 * (count(*) - sum(kc)) / count(*) as keyClicksOffPct, avg(vol) as master, avg(fx) as effects, avg(mus) as music by t, bin(1w) as week
 | sort week desc`,

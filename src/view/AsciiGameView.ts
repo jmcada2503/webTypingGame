@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ASCII_STYLE, fitToViewport } from '../render/asciiStyle';
 import type { TextGrid } from '../render/AsciiRenderer';
 import { GpuAsciiRenderer } from '../render/GpuAsciiRenderer';
-import type { GameView } from './GameView';
+import type { GameView, PowerUpDraw } from './GameView';
 import type { GameViewState, ViewEvent } from './GameViewState';
 import { WordBulletSprites } from './words/WordBulletSprites';
 import { WORD_FLIGHT } from './words/flightPath';
@@ -25,6 +25,9 @@ import { worldToGrid } from './cockpit/gridProjection';
 import { matchPrefix } from '../utils/matchPrefix';
 
 const EVENT_LABEL_SECONDS = 1.2;
+
+/** The scene's pieces, which the power-ups' views move, flash and draw around. */
+export type ViewParts = AsciiGameView['parts'];
 
 /**
  * Skeleton GameView. Placeholders until the visual tickets replace them:
@@ -88,6 +91,17 @@ export class AsciiGameView implements GameView {
     this.overlay.add(this.words.scene, this.cockpit.overlay);
   }
 
+  /** The scene's pieces, for the power-ups. Whoever changes one puts it back. */
+  get parts() {
+    const { scene, camera, enemy, cockpit, sparks, attackSparks, words, hitFx, shotHitFx, destroyFx } = this;
+    return { scene, camera, enemy, cockpit, sparks, attackSparks, words, hitFx, shotHitFx, destroyFx };
+  }
+
+  /** Text over everything, the flying words included. Cleared every frame. */
+  get front() {
+    return this.ascii.frontText;
+  }
+
   /** A text screen to draw instead of the game scene (null = the game scene). */
   private screenDraw: ((text: TextGrid, dt: number) => void) | null = null;
   private overlayDraw: ((text: TextGrid, dt: number) => void) | null = null;
@@ -100,6 +114,12 @@ export class AsciiGameView implements GameView {
 
   setOverlay(draw: ((text: TextGrid, dt: number) => void) | null) {
     this.overlayDraw = draw;
+  }
+
+  private powerUpDraw: PowerUpDraw | null = null;
+
+  setPowerUpLayer(draw: PowerUpDraw | null) {
+    this.powerUpDraw = draw;
   }
 
   /** The opponent's link effect (reconnecting animation / back-countdown), or null. */
@@ -130,6 +150,7 @@ export class AsciiGameView implements GameView {
   }
 
   render(state: GameViewState, dt: number) {
+    this.ascii.frontText.clear();
     if (this.screenDraw) return this.renderScreen(this.screenDraw, dt);
     this.scene.visible = true;
     this.overlay.visible = true;
@@ -161,6 +182,7 @@ export class AsciiGameView implements GameView {
     this.cockpit.update(state, dt, text);
     this.playerDamage.drawAfter(text);
     if (this.debugEventLabel && this.lastEvent) text.write(8, 2, this.lastEvent.label, 'dim');
+    this.drawPowerUps(text);
     this.overlayDraw?.(text, dt);
     if (this.linkFx?.kind === 'away') drawAway(text, this.linkFx);
     else if (this.linkFx?.kind === 'back') drawBack(text, this.linkFx);
@@ -179,6 +201,21 @@ export class AsciiGameView implements GameView {
       SCREEN_TRANSITION.mode = 4; // a quick glitch burst when the signal drops
       SCREEN_TRANSITION.level = f.glitch;
     }
+  }
+
+  /**
+   * The power-ups, over the finished scene. A screen-change effect or the opponent's link effect goes before theirs:
+   * their screen glitch waits, and nothing of theirs is in front of the notes about the signal.
+   */
+  private drawPowerUps(text: TextGrid) {
+    const front = this.ascii.frontText;
+    const link = this.linkFx?.kind;
+    front.hole = link === 'back' ? BACK_OVAL : null;
+    if (!this.powerUpDraw) return;
+    const { mode, level } = SCREEN_TRANSITION;
+    this.powerUpDraw(text, !this.words.scene.visible);
+    if (link || level > 0) Object.assign(SCREEN_TRANSITION, { mode, level });
+    if (link === 'away') front.clear();
   }
 
   /** The black flash from losing a Life fades with time, on the game scene and on text screens alike. */

@@ -76,6 +76,8 @@ export const TIPS = [
   "TYPE A WORD BULLET'S WORD TO DESTROY IT BEFORE IT HITS YOU",
   'TYPE YOUR ATTACK WORD AND PRESS ENTER TO FIRE AT YOUR OPPONENT',
   'DEFENDING COMES FIRST: A MATCHING WORD BULLET IS DESTROYED BEFORE YOUR ATTACK FIRES',
+  'A GLOWING WORD GIVES YOU A POWER-UP: TYPE IT BEFORE IT REACHES YOU',
+  'PRESS TAB TO USE A POWER-UP. YOU CAN HOLD TWO',
   'YOU HAVE 3 LIVES. EVERY WORD BULLET THAT REACHES YOU COSTS ONE',
   'IF BOTH PLAYERS STAY IDLE FOR 10 SECONDS, THE MATCH ENDS IN PEACE',
 ];
@@ -209,4 +211,36 @@ export function howToDemo(t: number) {
     shotFlight: (tt - 7.4) / 1.8,
     hit: tt >= 9.2 ? (tt - 9.2) / 0.8 : -1,
   };
+}
+
+export const DEMO_GLOWING_WORD = 'star';
+/** One loop of the power-ups demo; each loop shows the next power-up. */
+export const POWER_UP_DEMO_SECONDS = 6;
+
+/** The how-to's power-ups demo `t` seconds in: a glowing word is typed, gives a power-up, and Tab uses it. */
+export function powerUpDemo(t: number) {
+  const tt = t % POWER_UP_DEMO_SECONDS;
+  return {
+    /** Which loop this is: 0, 1, 2... */
+    loop: Math.floor(t / POWER_UP_DEMO_SECONDS),
+    wordOn: tt < 1.8,
+    flight: Math.min(1, tt / 1.8),
+    typed: tt < 0.6 || tt >= 1.8 ? 0 : Math.min(4, Math.floor((tt - 0.6) / 0.25) + 1),
+    held: tt >= 1.8 && tt < 3.7,
+    /** The Tab key goes down. */
+    tab: tt >= 3.3 && tt < 3.7,
+    /** 0 to 1 while its effect shows; -1 before. */
+    used: tt >= 3.7 ? (tt - 3.7) / (POWER_UP_DEMO_SECONDS - 3.7) : -1,
+  };
+}
+
+/** Lines of at most `width` characters, broken at spaces. */
+export function wrapText(text: string, width: number): string[] {
+  const lines: string[] = [];
+  for (const word of text.split(' ')) {
+    const last = lines.at(-1);
+    if (last !== undefined && last.length + 1 + word.length <= width) lines[lines.length - 1] = `${last} ${word}`;
+    else lines.push(word);
+  }
+  return lines;
 }

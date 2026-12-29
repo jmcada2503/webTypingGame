@@ -4,6 +4,12 @@ import type { LinkFx } from '../screens/linkFx';
 import type { GameViewState, ViewEvent } from './GameViewState';
 
 /**
+ * Draws the power-ups over the game scene. `hidden`: the opponent's signal is lost and the flying words are out of
+ * sight, so only what the player holds may be drawn.
+ */
+export type PowerUpDraw = (text: TextGrid, hidden: boolean) => void;
+
+/**
  * The game-specific scene: Enemy ship, Cockpit, Word bullets, effects.
  * Draws through an AsciiRenderer. Used identically by the sandbox and the real game.
  * Never reads input; never runs its own frame loop (the app shell calls render()).
@@ -29,6 +35,11 @@ export interface GameView {
    * before the ASCII pass. Pass null to remove it.
    */
   setOverlay(draw: ((text: TextGrid, dt: number) => void) | null): void;
+  /**
+   * The power-ups of an online Match: `draw` runs every frame after the scene's own text and under `setOverlay`'s.
+   * Pass null to remove it.
+   */
+  setPowerUpLayer(draw: PowerUpDraw | null): void;
   /**
    * The scene's ending (Win / Lose / Peace): hides or moves the Enemy ship, dims the picture,. Applied every frame while set; pass null to go back to normal.
    */

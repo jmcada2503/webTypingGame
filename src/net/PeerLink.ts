@@ -12,7 +12,8 @@ export type WireMessage =
   | { type: 'resumeAt'; at: number }
   | { type: 'rematch'; message: 'propose' | 'accept' | 'decline' | 'cancel' };
 
-const MATCH_EVENTS = new Set<string>(['shot', 'defended', 'hit', 'presence', 'peace']);
+const MATCH_EVENTS = new Set<NetEvent['type']>(['shot', 'defended', 'hit', 'presence', 'peace', 'power', 'word', 'throw', 'back', 'lives', 'fx']);
+const isMatchEvent = (message: WireMessage): message is NetEvent => (MATCH_EVENTS as Set<string>).has(message.type);
 
 /** What happens to the connection after it opened. */
 export type LinkEvent =
@@ -144,9 +145,9 @@ export class PeerLink {
     let waiting: NetEvent[] = [];
     this.onMessage((message) => {
       if (message.type === 'rematch') waiting = [];
-      if (!MATCH_EVENTS.has(message.type)) return;
-      if (handlers.size === 0) waiting.push(message as NetEvent);
-      else handlers.forEach((h) => h(message as NetEvent));
+      if (!isMatchEvent(message)) return;
+      if (handlers.size === 0) waiting.push(message);
+      else handlers.forEach((h) => h(message));
     });
     return {
       send: (event) => this.send(event),
@@ -227,6 +228,7 @@ export class PeerLink {
         // Only the next one in order: older is a copy, newer waits for the resend of the gap.
         if (frame.n !== this.delivered + 1) return;
         this.delivered = frame.n;
+        if (typeof frame.b !== 'object' || frame.b === null) return; // not a message at all: count it, drop it
         this.messageHandlers.forEach((h) => h(frame.b));
         return;
       }

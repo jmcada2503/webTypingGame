@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { AudioEngine, type SoundBank } from './AudioEngine';
+import { AudioEngine, type SoundBank, type SoundDef } from './AudioEngine';
 import { FakeAudioContext } from './fakeAudioContext';
 import { DEFAULT_SOUND_SETTINGS, type SoundSettings } from './soundSettings';
 
@@ -121,6 +121,22 @@ describe('audio engine', () => {
     expect(ctx.heard()).toEqual([]);
     engine.setLoop('blip', 1);
     expect(ctx.heard()).toEqual([{ sound: BLIP, rate: 1, level: 1, loop: true }]);
+  });
+
+  test('the sounds for later are rendered one per call, or when first played, and each only once', async () => {
+    const rendered: string[] = [];
+    const def = (id: string): SoundDef => ({ bus: 'effects', render: () => (rendered.push(id), new Float32Array(1)) });
+    const ctx = new FakeAudioContext('suspended');
+    const engine = new AudioEngine({ createContext: () => ctx, sounds: { now: def('now'), a: def('a'), b: def('b') }, later: ['a', 'b'], settings: FULL });
+    engine.renderNext();
+    expect(rendered).toEqual([]); // the audio is blocked
+    await engine.unlock();
+    expect(rendered).toEqual(['now']);
+    engine.play('b');
+    engine.renderNext();
+    engine.renderNext();
+    engine.play('a');
+    expect(rendered).toEqual(['now', 'b', 'a']);
   });
 
   test('a loop asked for while the audio is blocked does not play', () => {

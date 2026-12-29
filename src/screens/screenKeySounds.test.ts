@@ -71,7 +71,7 @@ describe('how to play', () => {
   test('Enter starts now with a confirm; other keys are silent', () => {
     const flow = newFlow();
     flow.choose('public');
-    expect(keys(flow, (play) => howtoScreen(flow, play)).press('x', 'Enter')).toEqual(['menuConfirm']);
+    expect(keys(flow, (play) => howtoScreen(flow, [], play)).press('x', 'Enter')).toEqual(['menuConfirm']);
   });
 });
 

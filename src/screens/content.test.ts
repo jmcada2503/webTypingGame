@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { countdownDisplay, countingScore, practiceDifficulty, practiceStatCells, practiceVerdict, settlePracticeBest, matchStatsLines, practiceScore, goFlash, howToDemo, moveSelection, usableSelection, placeholderOnline, typedTip, waitingLogLine, TIPS } from './content';
+import { countdownDisplay, countingScore, practiceDifficulty, practiceStatCells, practiceVerdict, settlePracticeBest, matchStatsLines, practiceScore, goFlash, howToDemo, POWER_UP_DEMO_SECONDS, powerUpDemo, wrapText, moveSelection, usableSelection, placeholderOnline, typedTip, waitingLogLine, TIPS } from './content';
 
 describe('online counts (placeholder until the presence endpoint exists)', () => {
   test('are stale on purpose: they only change every 30 seconds', () => {
@@ -282,5 +282,26 @@ describe('matchStatsLines (the stats block of the online end screens)', () => {
     const lines = matchStatsLines({ ...stats, elapsed: 0, correctWords: 0, correctLetters: 0, wrongSubmits: 0, bulletsDestroyed: 0, shotsFired: 0, shotsHit: 0 });
     expect(lines[1]).toBe('PACE              0.0 LETTERS/S (0 WPM)');
     expect(lines[2]).toBe('ACCURACY          -');
+  });
+});
+
+describe('the how-to: power-ups', () => {
+  test('a glowing word is typed, gives a power-up, and Tab uses it', () => {
+    expect(powerUpDemo(0.2)).toMatchObject({ wordOn: true, typed: 0, held: false });
+    expect(powerUpDemo(1.5)).toMatchObject({ wordOn: true, typed: 4 });
+    expect(powerUpDemo(2.5)).toMatchObject({ wordOn: false, held: true, tab: false, used: -1 });
+    expect(powerUpDemo(3.5)).toMatchObject({ held: true, tab: true });
+    expect(powerUpDemo(5)).toMatchObject({ held: false, tab: false });
+    expect(powerUpDemo(5).used).toBeGreaterThan(0);
+  });
+
+  test('every loop shows the next power-up, and five fit in the 30 seconds before the auto-start', () => {
+    expect([0, 1, 2, 3, 4].map((n) => powerUpDemo(n * POWER_UP_DEMO_SECONDS + 1).loop)).toEqual([0, 1, 2, 3, 4]);
+    expect(POWER_UP_DEMO_SECONDS * 5).toBeLessThanOrEqual(30);
+  });
+
+  test('wraps a line at spaces to fit the panel', () => {
+    expect(wrapText('SENDS 3 WORDS BACK, DESTROYS THE REST', 32)).toEqual(['SENDS 3 WORDS BACK, DESTROYS THE', 'REST']);
+    expect(wrapText('COVERS THEIR SCREEN', 32)).toEqual(['COVERS THEIR SCREEN']);
   });
 });

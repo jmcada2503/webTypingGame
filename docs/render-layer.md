@@ -62,10 +62,12 @@ view.render(session.state(), dt);               // ...then the snapshot
 | `lives` | `0..3` | Three red lamps on the Cockpit's left console (a lost life is a dim lamp). A lamp that just went out flickers for 1.2 s. Also the **player damage** (`PlayerDamageFx`): at 2 Lives smoke and sparks from the Lives console, it flickers, 2 switches die, a yellow `HULL DAMAGED`, rare Radar glitches and a light tremble; at 1 Life (and 0) both consoles, thicker smoke with embers, 5 dead switches, a blinking red `!! HULL CRITICAL !!`, frequent glitches, a stronger tremble and stuttering console labels. When a level is reached: a spark burst from the console that broke, a console blackout, a Radar glitch and a hard jolt. Only the side consoles and the yoke (column, bar, grips) move: the Typed word screen and everything above it never do. |
 | `typedWord` | `string` | The Typed word in the Cockpit's input screen (1.2× size, blinking cursor). |
 | `attackWord` | `string` | The Attack word, red, at the right end of the Cockpit's `ATTACK` bar (1.2× size). Its already-typed letters turn white. |
-| `wordBullets` | `{ id, word, flight }[]` | The Word bullets: outlined real-font words flying from the Enemy ship to the Cockpit. `flight` 0 → 1 is the whole path. The next word to type (the nearest one that isn't the Target, `src/view/words/nextWord.ts`) gets a bar under it; the word itself doesn't move. |
+| `wordBullets` | `{ id, word, flight, look? }[]` | The Word bullets: outlined real-font words flying from the Enemy ship to the Cockpit. `flight` 0 → 1 is the whole path. The next word to type (the nearest one that isn't the Target, `src/view/words/nextWord.ts`) gets a bar under it; the word itself doesn't move. `look` changes how one word is drawn (see [Power-ups](#power-ups)). |
 | `shots` | `{ id, word, flight }[]` | The player's own Shots, shown as marks on the Radar. `flight` 0 = just fired, 1 = reaching the Enemy ship. |
 | `enemyDamage` | `0..1` | Enemy ship damage: smoke grows with it; the left wing loses its tip from 0.4; from 0.75 the right engine is gone and the right wing is shortened. |
 | `pace` | `{ player, enemy }` | Both Paces in letters per second (see [Pace](#pace)). Drives the stars and the Enemy ship's size. |
+| `nextId` | `string \| null`, optional | The word with the bar under it, when the game picks it itself. With power-ups words fly at different speeds and the nearest one can change at any moment, so the bar stays on its word until that word is gone or is the one being typed. Left out: the view picks the nearest, as above. |
+| `loaded` | `{ scale, color, rows } \| null`, optional | A power-up is Loaded: the Attack word is drawn bigger, centered and in this color. |
 
 Rules:
 
@@ -103,6 +105,17 @@ Ordering rules:
 3. `lifeLost` is separate from `wordBulletArrived`: an arrival does not imply a life lost (the game decides), so send both when it applies.
 4. `attackFired` and `shots` go together: add the Shot to `state.shots` in the same frame you send the event.
 5. The view can show the last event's name and id as a dim debug label at the top left for 1.2 s. It is off by default; the sandbox turns it on with `view.debugEventLabel = true`.
+
+## Power-ups
+
+Power-ups ([power-ups.md](power-ups.md)) are not part of the snapshot or of `ViewEvent`: `PowerUpLayer` (`src/powerups/`) reads the `Arena` and its events, and gives every power-up's view a `ViewFrame` each frame, with everything it may draw on:
+
+- `state`: this frame's snapshot. A view may change it in `before()`, e.g. to hide the Attack word. It is a copy: the Match doesn't change.
+- `text`: the grid **under** the flying words. `front` (`FrontText`, `src/render/FrontText.ts`): text and black cells **over** everything, the flying words included, and still under the screen filters. Both are cleared every frame.
+- `parts`: the scene itself (camera, Enemy ship, Cockpit, word sprites). `parts.words.placeOf(id, camera)` says where a word is in grid cells (`null` if it isn't drawn), `parts.words.laneOf(id)` its lane, and `parts.cockpit.radar.innerBox(camera)` where the Radar's screen is.
+- `attackRect`: where the Attack word is drawn this frame.
+
+A single word's look is `WordBulletState.look` (`WordLook` in `src/view/GameViewState.ts`): color, scale, rotation, offset, opacity, a place of its own instead of the flight path (`at`), and drawings around the letters (`decor`, redrawn only when its `key` changes).
 
 ## Typing input
 

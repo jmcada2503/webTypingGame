@@ -1,4 +1,5 @@
 import type { GameSession, SessionStatus } from '../app/GameSession';
+import { heardOnce } from '../audio/matchSounds';
 import type { ScreenFlow } from '../flow/ScreenFlow';
 import type { FlowState, PlayMode } from '../flow/types';
 import type { TypingInput } from '../input/TypingInput';
@@ -17,6 +18,22 @@ const IDLE_STATE: GameViewState = { lives: 3, typedWord: '', attackWord: '', wor
 
 /** Creates the session that plays one Match (or Practice). Online play and Practice each bring their own. */
 export type CreateMatch = (mode: PlayMode) => GameSession;
+
+/** `held`: the opponent's signal is lost or just back, time stands still. `over`: its ending plays, or they left. */
+export type MatchPhase = 'playing' | 'held' | 'over';
+
+/** What the power-ups draw and play over one online Match (`PowerUpLayer`). */
+export interface MatchLayer {
+  /**
+   * Every frame the Match is on screen, after its own update: returns `state` with the power-ups' looks. `dt` is 0 while
+   * time stands still.
+   */
+  update(state: GameViewState, dt: number, phase: MatchPhase): GameViewState;
+  dispose(): void;
+}
+
+/** Makes the layer for a Match that just began; null when it has no power-ups (Practice). */
+export type CreateLayer = (match: GameSession) => MatchLayer | null;
 
 /** What the host tells the sounds while a Match or Practice run is going. */
 export interface MatchSoundSink {
@@ -42,6 +59,9 @@ export class ScreenHost implements GameSession {
   /** The running Match, and how long since it began (for the GO flash). */
   private match: GameSession | null = null;
   private matchTime = 0;
+  /** The running Match's power-ups, and the snapshot they made this frame. */
+  private layer: MatchLayer | null = null;
+  private layerState: GameViewState | null = null;
   /** The GO flash is showing over the Match scene. */
   private goOn = false;
   /** The link effect now playing, as a key (status and loss count), and how long it has been on. */
@@ -59,6 +79,7 @@ export class ScreenHost implements GameSession {
     private readonly createMatch: CreateMatch,
     /** Hears the running Match: its events, and its state each frame. */
     private readonly sounds: MatchSoundSink | null = null,
+    private readonly createLayer: CreateLayer = () => null,
   ) {
     this.shown = flow.state();
     this.displayed = visualOf(this.shown);
@@ -104,12 +125,13 @@ export class ScreenHost implements GameSession {
     SCREEN_TRANSITION.level = this.transition.level;
     this.tickLinkFx(dt);
     const events = [...this.runMatch(dt), ...this.tickEnding(dt)];
+    this.updateLayer(dt);
     this.syncInput();
     return events;
   }
 
   state(): GameViewState {
-    const base = this.displayed === 'match' && this.match ? this.match.state() : IDLE_STATE;
+    const base = this.displayed === 'match' && this.match ? (this.layerState ?? this.match.state()) : IDLE_STATE;
     if (!this.ending) return base;
     // The ending's effect on what the view is told: Peace keeps the Idle nudge's PEACE!! label up and the stars race, Lose slows the stars.
     const f = endingFrame(this.ending.result, this.ending.t);
@@ -160,13 +182,22 @@ export class ScreenHost implements GameSession {
         this.view.setOverlay(null);
       }
       events = match.update(dt);
-      this.sounds?.events(events);
+      this.sounds?.events(s.mode === 'versus' ? heardOnce(events, match.status !== 'running') : events);
       this.sounds?.frame(match.state());
     }
     // Re-read: the session may have ended during that update. The flow ignores a result it already has.
     const status: SessionStatus = match.status;
     if (status === 'won' || status === 'lost' || status === 'peace') this.finishMatch(status);
     return events;
+  }
+
+  /** The power-ups go on as long as the Match is on screen: while it runs, while it is held, and during its ending. */
+  private updateLayer(dt: number) {
+    if (!this.layer || !this.match) return;
+    const s = this.flow.state();
+    const phase: MatchPhase = s.screen !== 'match' || this.ending ? 'over' : s.link.status === 'ok' ? 'playing' : 'held';
+    const still = phase === 'held' || (phase === 'over' && !this.ending); // an opponent who left stops everything
+    this.layerState = this.layer.update(this.match.state(), still ? 0 : dt, phase);
   }
 
   /** Dev keys: end the running Match with this result, as if the session had. */
@@ -193,12 +224,16 @@ export class ScreenHost implements GameSession {
     if (this.input) match.attachInput(this.input);
     match.start();
     this.match = match;
+    this.layer = this.createLayer(match);
     this.matchTime = 0;
     this.goOn = mode === 'versus'; // GO ends a Countdown; Practice has none
     this.applyView();
   }
 
   private endSession() {
+    this.layer?.dispose();
+    this.layer = null;
+    this.layerState = null;
     this.match?.dispose();
     this.match = null;
     this.goOn = false;
@@ -245,7 +280,12 @@ export class ScreenHost implements GameSession {
   private readonly onKey = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'Tab') e.preventDefault();
-    if (this.transition.active || this.displayed === 'match') return;
+    if (this.transition.active) return;
+    if (this.displayed === 'match') {
+      // Tab is for whoever can type now: not while the Match is held, nor once it is over. Once per press.
+      if (e.key === 'Tab' && !e.repeat && this.inputOn) this.match?.usePowerUp?.();
+      return;
+    }
     this.screens[this.displayed].onKey?.(e, this.shown);
   };
 }

@@ -20,6 +20,8 @@ export interface GameSession {
   attachInput(input: TypingInput): void;
   /** Online Matches only: hold time while the opponent's signal is lost. */
   hold?(held: boolean): void;
+  /** Online Matches only: the player pressed Tab, use the next power-up they hold (if any). */
+  usePowerUp?(): void;
   /** Advance by dt seconds; returns the one-off events that happened. */
   update(dt: number): ViewEvent[];
   state(): GameViewState;

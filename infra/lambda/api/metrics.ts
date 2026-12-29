@@ -7,7 +7,7 @@ import { ApiError } from "./service";
  * - `p2p`: one connection attempt to an opponent, success or failure.
  * - `mm`: I gave up on Matchmaking (left the waiting screen before an opponent was found).
  * - `rematch`: how the Rematch offer after a Match was settled.
- * `match` and `practice` also carry the sound settings (mute, volumes, key clicks).
+ * `match` and `practice` also carry the sound settings (mute, volumes, key clicks); `match` the power-ups I won and used.
  *
  * Every record becomes one JSON log line (queried with Logs Insights). `match` and `practice` also become a
  * `match_details` item: the player's history, kept until accounts exist. No IP or full user agent is stored:
@@ -21,6 +21,10 @@ const MAX_MISSED = 10;
 /** My Shots, one entry each, at most (a long Match fires ~60). */
 const MAX_ATTACKS = 120;
 const MAX_ICE_STATES = 20;
+/** Power-ups I used, at most (a Match rarely sees more than a handful). */
+const MAX_POWER_UPS = 40;
+/** Mirrors `POWER_UP_IDS` in `src/powerups/types.ts` (browser code stays out of the Lambda; metrics.test.ts compares them). */
+const POWER_UP_IDS = ["rocket", "scramble", "flip", "ink", "hack", "shell", "shield", "freeze", "triple", "giant", "bigbang", "extralife", "return"] as const;
 
 export type DetailsResult = "ok" | "duplicate" | "throttled";
 
@@ -120,11 +124,18 @@ const SOUND = {
   kc: nullable(bool),
 };
 
+/** Power-ups won (a count) and used (their ids, in order). Null from tabs on a build before power-ups. */
+const POWER_UPS = {
+  pw: nullable(COUNT),
+  pu: nullable(list(MAX_POWER_UPS, oneOf(...POWER_UP_IDS))),
+};
+
 const RECORDS = {
   match: shape({
     ...CLIENT,
     ...TYPING,
     ...SOUND,
+    ...POWER_UPS,
     mid: ID,
     /** Which Match on this connection: 0 the first, then each Rematch. */
     n: int(0, 999),

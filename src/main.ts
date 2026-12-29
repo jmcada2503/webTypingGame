@@ -31,8 +31,11 @@ import { listVersion, playerId } from './net/identity';
 import { OnlineNetwork } from './net/OnlineNetwork';
 import { startPresence } from './net/presence';
 import { createServerStatus } from './net/serverStatus';
+import { PowerUpLayer } from './powerups/PowerUpLayer';
+import { POWER_UPS } from './powerups/registry';
+import { POWER_UP_SOUNDS } from './powerups/sounds';
 import { PracticeSession } from './practice/PracticeSession';
-import { ScreenHost } from './screens/ScreenHost';
+import { ScreenHost, type CreateLayer } from './screens/ScreenHost';
 import { howtoScreen } from './screens/howtoScreen';
 import { countdownScreen } from './screens/countdownScreen';
 import { menuScreen } from './screens/menuScreen';
@@ -66,7 +69,8 @@ const sound = new AudioEngine({
     if (session) session.type = 'ambient';
     return new AudioContext({ latencyHint: 'interactive' });
   },
-  sounds: SOUNDS,
+  sounds: { ...SOUNDS, ...POWER_UP_SOUNDS },
+  later: Object.keys(POWER_UP_SOUNDS),
   settings: soundSettings,
 });
 sound.listen(window);
@@ -141,7 +145,7 @@ const soundPanel = new SoundPanel(
     sound.play(row === 'keyClicks' ? 'settingsKeyBlip' : 'settingsBlip');
   },
 );
-const screens = { ...simpleScreens(flow, () => practice?.result() ?? null, () => (lastMatch ? { stats: lastMatch.stats(), enemyDamage: lastMatch.state().enemyDamage } : null), { play, pictureOn }), menu: menuScreen(flow, copyText, onlineCounts, isFullscreen, { panel: soundPanel, settings: () => soundSettings }, play), howto: howtoScreen(flow, play), waiting: waitingScreen(flow, copyText, onlineCounts, play), countdown: countdownScreen(), opponentLeft: opponentLeftScreen(flow, play) };
+const screens = { ...simpleScreens(flow, () => practice?.result() ?? null, () => (lastMatch ? { stats: lastMatch.stats(), enemyDamage: lastMatch.state().enemyDamage } : null), { play, pictureOn }), menu: menuScreen(flow, copyText, onlineCounts, isFullscreen, { panel: soundPanel, settings: () => soundSettings }, play), howto: howtoScreen(flow, POWER_UPS, play), waiting: waitingScreen(flow, copyText, onlineCounts, play), countdown: countdownScreen(), opponentLeft: opponentLeftScreen(flow, play) };
 
 /** The Match and Practice sounds: key presses (from the sessions), game events and PEACE IN ticks (from the host). */
 const matchSounds = new MatchSounds(play as (id: string) => void);
@@ -162,7 +166,7 @@ const createMatch = (mode: 'versus' | 'practice') => {
   const opponent = online?.currentMatch();
   if (!opponent) {
     const attackWords = createAttackWordSource(Math.floor(Math.random() * 2 ** 32), wordLists[flow.language()]);
-    return (lastMatch = new MatchSession(new MatchEngine({ mode, attackWords, bulletFlightSeconds: 8, shotFlightSeconds: 8, flightRamp: MATCH_FLIGHT, onKey: matchSounds.key.bind(matchSounds) })));
+    return (lastMatch = new MatchSession(new MatchEngine({ mode, attackWords, bulletFlightSeconds: 8, shotFlightSeconds: 8, flightRamp: MATCH_FLIGHT, onKey: matchSounds.key.bind(matchSounds), powerUps: { items: POWER_UPS, list: wordLists[flow.language()] } })));
   }
   const list = wordLists[opponent.lang];
   const played = matchesPlayed.get(opponent.matchId) ?? 0;
@@ -187,13 +191,19 @@ const createMatch = (mode: 'versus' | 'practice') => {
     shotFlightSeconds: 8,
     flightRamp: MATCH_FLIGHT,
     onKey: matchSounds.key.bind(matchSounds),
+    powerUps: { items: POWER_UPS, list },
   });
   return (lastMatch = new MatchSession(engine, opponent.transport));
 };
-const host = new ScreenHost(view, flow, screens, createMatch, matchSounds);
+/** The look and sound of the power-ups over an online Match. Practice has none. */
+const createLayer: CreateLayer = (match) =>
+  match instanceof MatchSession && match.arena ? new PowerUpLayer({ arena: match.arena, source: match, powerUps: POWER_UPS, stage: view, play: play as (id: string) => void }) : null;
+const host = new ScreenHost(view, flow, screens, createMatch, matchSounds, createLayer);
 const shell = new AppShell(view, host, input);
+// The power-ups' sounds are ready about a second after the audio starts, long before the first Match.
+shell.onFrame(() => sound.renderNext());
 // Screen sounds: screen changes, endings, Countdown, Rematch, link effects (the screens play their own key sounds).
-const cueMoment = (): CueMoment => ({ flow: flow.state(), effect: { mode: SCREEN_TRANSITION.mode, level: SCREEN_TRANSITION.level } });
+const cueMoment = (): CueMoment => ({ flow: flow.state(), effect: { mode: SCREEN_TRANSITION.mode, level: SCREEN_TRANSITION.quiet ? 0 : SCREEN_TRANSITION.level } });
 let lastCue = cueMoment();
 shell.onFrame(() => {
   const now = cueMoment();

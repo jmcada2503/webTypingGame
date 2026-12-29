@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { MemoryDetailsStore, Metrics, type DetailsStore } from "./metrics";
 import { ApiError } from "./service";
@@ -86,6 +87,44 @@ describe("the sound snapshot", () => {
   });
 });
 
+describe("the power-ups of a Match", () => {
+  it("are logged and kept in the history: how many I won, and the ones I used, in order", async () => {
+    const { metrics, lines, store } = setup();
+    await metrics.report(PID, { ...MATCH, pw: 3, pu: ["rocket", "bigbang", "rocket"] });
+    expect(lines[0]).toMatchObject({ pw: 3, pu: ["rocket", "bigbang", "rocket"] });
+    const [item] = [...(store as MemoryDetailsStore).items.values()];
+    expect(item).toMatchObject({ pw: 3, pu: ["rocket", "bigbang", "rocket"] });
+  });
+
+  it("a Match without any says so: 0 and an empty list, not null", async () => {
+    const { metrics, lines } = setup();
+    await metrics.report(PID, { ...MATCH, pw: 0, pu: [] });
+    expect(lines[0]).toMatchObject({ pw: 0, pu: [] });
+  });
+
+  it("a record from a tab on the old build (no power-ups) is still taken, the fields null", async () => {
+    const { metrics, lines } = setup();
+    await metrics.report(PID, MATCH);
+    expect(lines[0]).toMatchObject({ pw: null, pu: null });
+  });
+
+  it("every power-up the game has is accepted (read from the game's source: its code can't be imported here)", async () => {
+    const source = readFileSync(new URL("../../../src/powerups/types.ts", import.meta.url), "utf8");
+    const ids = [...(/POWER_UP_IDS = \[([^\]]*)\]/.exec(source)?.[1] ?? "").matchAll(/['"](\w+)['"]/g)].map((m) => m[1]);
+    expect(ids).toHaveLength(13);
+    const { metrics, lines } = setup();
+    await metrics.report(PID, { ...MATCH, pw: ids.length, pu: ids });
+    expect(lines[0]).toMatchObject({ pu: ids });
+  });
+
+  it("Practice has none: the fields are dropped", async () => {
+    const { metrics, lines } = setup();
+    await metrics.report(PID, { ...PRACTICE, pw: 1, pu: ["ink"] });
+    expect(lines[0]).not.toHaveProperty("pw");
+    expect(lines[0]).not.toHaveProperty("pu");
+  });
+});
+
 describe("the other records", () => {
   it("Practice goes to the log and the history", async () => {
     const { metrics, lines, store } = setup();
@@ -129,6 +168,11 @@ describe("validation", () => {
     ["too many missed words", { ...MATCH, missed: Array(11).fill("word") }],
     ["a missed word with odd characters", { ...MATCH, missed: ["<script>"] }],
     ["too many attacks", { ...MATCH, attacks: Array(121).fill(MATCH.attacks[0]) }],
+    ["a power-up that doesn't exist", { ...MATCH, pw: 1, pu: ["banana"] }],
+    ["a prototype key as power-up", { ...MATCH, pw: 1, pu: ["constructor"] }],
+    ["more than 40 power-ups used", { ...MATCH, pw: 41, pu: Array(41).fill("ink") }],
+    ["power-ups used that aren't a list", { ...MATCH, pw: 1, pu: "ink" }],
+    ["a fraction of a power-up won", { ...MATCH, pw: 1.5, pu: [] }],
     ["a bad match id", { ...MATCH, mid: "NOPE!" }],
     ["an accuracy above 1", { ...MATCH, acc: 1.5 }],
     ["a time in the distant past", { ...MATCH, at: 5 }],

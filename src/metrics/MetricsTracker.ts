@@ -25,6 +25,8 @@ export interface TrackerDeps {
 const LETTERS_PER_WORD = 5;
 /** How-to seconds left above which leaving it counts as skipping it (Enter), not the auto-start. */
 const SKIP_SLACK_SECONDS = 0.25;
+/** Power-ups used that a Match record lists, at most (the server takes no more). */
+const MAX_POWER_UPS = 40;
 
 const round = (n: number, places = 3) => Math.round(n * 10 ** places) / 10 ** places;
 const randomId = () => Math.random().toString(36).slice(2, 12).padEnd(6, '0');
@@ -188,6 +190,8 @@ export class MetricsTracker {
       sh: s.shotsHit,
       sd: s.shotsDefended,
       lives: d.lives,
+      pw: d.powerUps.won,
+      pu: d.powerUps.used.slice(0, MAX_POWER_UPS),
       attacks: d.attacks,
       wait: c.wait,
       howto: c.howto,

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FrontText } from './FrontText';
 import { ScreenFilters, anyFilterOn } from './ScreenFilters';
 import '@fontsource/ibm-plex-mono/400.css';
 import { ASCII_STYLE, type ViewportFit } from './asciiStyle';
@@ -118,6 +119,8 @@ export class GpuAsciiRenderer implements AsciiRenderer {
   private readonly cellPass: { scene: THREE.Scene; mat: THREE.ShaderMaterial };
   private readonly compositePass: { scene: THREE.Scene; mat: THREE.ShaderMaterial };
   private readonly filters: ScreenFilters;
+  /** Text over everything, the overlay included (`setFront` is the dark oval under the scaled text). */
+  readonly frontText: FrontText;
 
   /** Use this instead of the constructor: waits for the font so the atlas is drawn with it. */
   static async create(): Promise<GpuAsciiRenderer> {
@@ -183,6 +186,7 @@ export class GpuAsciiRenderer implements AsciiRenderer {
     );
 
     this.filters = new ScreenFilters(this.quad, this.ortho);
+    this.frontText = new FrontText(this.quad);
     this.runScene.add(new THREE.Mesh(this.quad, this.runMaterial));
     this.ovalScene.add(new THREE.Mesh(this.quad, this.ovalMaterial));
 
@@ -235,6 +239,7 @@ export class GpuAsciiRenderer implements AsciiRenderer {
     this.gl.setSize(fit.canvasW, fit.canvasH, false);
     this.filters.resize(fit.canvasW, fit.canvasH);
     this.buildAtlas(fit);
+    this.frontText.resize(fit);
     const u = this.compositePass.mat.uniforms;
     u.cellDev.value.set(fit.cellW, fit.cellH);
     u.tAtlas.value = this.atlas;
@@ -354,6 +359,7 @@ export class GpuAsciiRenderer implements AsciiRenderer {
       gl.render(this.runScene, this.ortho);
       if (overlay) gl.render(overlay.scene, overlay.camera);
     }
+    this.frontText.render(gl, this.ortho);
     gl.autoClear = true;
     if (filtered) this.filters.apply(gl);
   }
@@ -368,6 +374,7 @@ export class GpuAsciiRenderer implements AsciiRenderer {
     this.cellPass.mat.dispose();
     this.compositePass.mat.dispose();
     this.filters.dispose();
+    this.frontText.dispose();
     this.quad.dispose();
     this.gl.dispose();
   }

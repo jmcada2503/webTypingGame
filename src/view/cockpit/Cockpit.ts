@@ -65,6 +65,8 @@ export class Cockpit {
   private typedShake = 0;
   /** Grid cell at the center of the Typed word screen (the Cockpit's center), as last drawn. */
   readonly centerCell = { col: 0, row: 0 };
+  /** Where the Attack word was drawn last, in grid cells (power-ups decorate it). */
+  readonly attackRect = { col: 0, row: 0, width: 0, height: 0 };
   /** Lamp index → seconds of flicker left. */
   private readonly flicker = new Map<number, number>();
   /** The parts the player damage effect trembles and flickers (see `CockpitDamageParts`). */
@@ -202,17 +204,25 @@ export class Cockpit {
     text.fill(edge.c0, row, edge.c1 - edge.c0, 2, ' '); // two rows, so the larger text sits on blank
     const textRow = row + 1 - TEXT_SCALE / 2; // centered on the blank rows
     const look = state.idle.nudging ? nudgeLook(this.nudgeT, state.idle.opponentIdle) : null;
-    text.writeScaled(edge.c0 + 1, textRow, 'ATTACK', TEXT_SCALE, look ? 'fg' : 'dim'); // bright while the nudge runs
+    if (!state.loaded) text.writeScaled(edge.c0 + 1, textRow, 'ATTACK', TEXT_SCALE, look ? 'fg' : 'dim'); // bright while the nudge runs
     // Attack word: the letters already typed turn white as the player writes it.
     const letters = [...state.attackWord];
     // Defending comes first: while the Typed word targets a Word bullet, the Attack word isn't lit.
     const len = [...state.typedWord].length;
     const targetingBullet = len > 0 && state.wordBullets.some((b) => matchPrefix(state.typedWord, b.word) === len);
     const typed = targetingBullet ? 0 : matchPrefix(state.typedWord, state.attackWord);
-    const at = edge.c1 - letters.length * TEXT_SCALE - 1;
-    text.writeScaled(at, textRow, letters.slice(0, typed).join(''), TEXT_SCALE, 'fg');
-    text.writeScaled(at + typed * TEXT_SCALE, textRow, letters.slice(typed).join(''), TEXT_SCALE, look?.popping ? 'yellow' : 'red');
-    if (look) this.drawNudge(text, at, letters.length * TEXT_SCALE, textRow, look);
+    // With a power-up loaded the word is bigger, centered over the yoke and in the power-up's color.
+    const { loaded } = state;
+    const size = loaded?.scale ?? TEXT_SCALE;
+    const width = letters.length * size;
+    const at = loaded ? (edge.c0 + edge.c1 - width) / 2 : edge.c1 - width - 1;
+    const wordRow = loaded ? row + 2 - size - loaded.rows : textRow;
+    if (loaded) text.fill(Math.floor(at) - 1, Math.floor(wordRow), Math.ceil(width) + 2, Math.ceil(size), ' ');
+    text.writeScaled(at, wordRow, letters.slice(0, typed).join(''), size, 'fg');
+    text.writeScaled(at + typed * size, wordRow, letters.slice(typed).join(''), size, look?.popping ? 'yellow' : (loaded?.color ?? 'red'));
+    Object.assign(this.attackRect, { col: at, row: wordRow, width, height: size });
+    // A loaded word already asks to be typed, in the same place.
+    if (look && !loaded) this.drawNudge(text, at, width, textRow, look);
     if (state.idle.peaceIn !== null) {
       // Both players are Idle: a steady white label above the Attack word counts down to Peace.
       const label = peaceLabel(state.idle.peaceIn);
