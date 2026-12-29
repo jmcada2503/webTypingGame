@@ -62,8 +62,8 @@ describe('pick is pinned', () => {
     [0, 0, 0], [0, 1, 0], [0, 2, 30], [1, 0, 0], [1, 5, 90.5], [123456789, 3, 180], [123456789, 40, 600], [4294967295, 9, 12.345],
   ];
   const expected = {
-    en: ['burn', 'rust', 'copy', 'pink', 'thirteen', 'ink', 'testing', 'tabs'],
-    es: ['gol', 'pica', 'luna', 'pura', 'sarcasmo', 'coma', 'salen', 'mozo'],
+    en: ['burn', 'rust', 'shut', 'grab', 'thirteen', 'hint', 'teach', 'tabs'],
+    es: ['gol', 'pica', 'luna', 'pura', 'revuelta', 'coma', 'salen', 'mozo'],
   };
 
   test('English', () => expect(inputs.map(([s, i, t]) => pick(s, i, t, en))).toEqual(expected.en));

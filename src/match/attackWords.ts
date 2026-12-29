@@ -18,7 +18,7 @@ import type { AttackWordSource } from './types';
  * Bump on any change to the mixing, the choice rule or `DIFFICULTY`. The handshake should compare it
  * (with `listVersion`) so two clients on different builds don't flag each other as cheaters.
  */
-export const ATTACK_PICKER_VERSION = 1;
+export const ATTACK_PICKER_VERSION = 2;
 
 /**
  * Where each Match on one connection starts its Attack-word indices: Match k (0 = the first, then each

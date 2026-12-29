@@ -144,3 +144,12 @@ coca
 moro
 orto
 pito
+
+# sexual violence
+violador
+violadores
+violado
+violada
+violó
+violan
+violando
