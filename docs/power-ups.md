@@ -45,7 +45,7 @@ All the numbers are in `RULES` (`Arena.ts`). They were settled by playing and by
 
 | | ahead | even | behind |
 |---|---|---|---|
-| Chance to glow (`glow`) | 1 in 6 | 1 in 6 | 1 in 4 |
+| Chance to glow (`glow`) | 1 in 5 | 1 in 4 | 1 in 3 |
 
 - One of the first `glowWithin` (3) words at each player always glows, so everyone gets to see one.
 - Behind, short words (up to `shortWord`, 6 letters) glow more often and long ones less, because the short ones can be reached in time.

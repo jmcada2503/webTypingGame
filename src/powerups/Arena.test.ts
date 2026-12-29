@@ -72,6 +72,34 @@ describe('winning and holding', () => {
     }
   });
 
+  test('words glow 1 in 5 ahead, 1 in 4 even and about 1 in 3 behind, where short ones glow more', () => {
+    // Real Attack words, as they come in the first two minutes of a Match.
+    const share = (mine: number, theirs: number) => {
+      const d = setup();
+      [d.me.lives, d.foe.lives] = [mine, theirs];
+      const count = { all: [0, 0], short: [0, 0], long: [0, 0] };
+      for (let i = 0; i < 40_000; i++) {
+        d.time = i % 120;
+        fire(d, d.foe);
+        const b = d.me.bullets.pop()!;
+        for (const k of ['all', b.word.length <= RULES.shortWord ? 'short' : 'long'] as const) {
+          count[k][0]++;
+          if (b.glow) count[k][1]++;
+        }
+        d.drain();
+      }
+      const of = ([n, glowing]: number[]) => glowing / n;
+      return { all: of(count.all), short: of(count.short), long: of(count.long) };
+    };
+    expect(share(3, 2).all).toBeCloseTo(1 / 5, 2);
+    expect(share(3, 3).all).toBeCloseTo(1 / 4, 2);
+    const behind = share(2, 3);
+    expect(behind.short).toBeCloseTo(1.35 / 3, 1);
+    expect(behind.long).toBeCloseTo(0.5 / 3, 1);
+    expect(behind.all).toBeGreaterThan(0.31);
+    expect(behind.all).toBeLessThan(0.38);
+  });
+
   test('the player behind gets strong ones far more often, the one ahead sometimes', () => {
     const d = setup([...POWER_UPS]);
     // Not on the last Life: that has a rule of its own (rescue.test.ts).
