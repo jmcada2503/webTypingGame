@@ -100,12 +100,12 @@ export const PAGE_TEXT: Record<Language, { intro: string; howToTitle: string; ho
     howTo: [
       'Defend: type the word flying at you, then press Enter to destroy it.',
       'Attack: type your red word, then press Enter to fire it at the enemy ship.',
-      'Power-ups: in a Match against another player, some words glow. Type one before it lands to win a power-up, then press Tab to use it.',
+      'Power-ups: in a Match against another player or the computer, some words glow. Type one before it lands to win a power-up, then press Tab to use it.',
       'Each player has 3 Lives. A word that reaches your ship costs one. Lose all 3 and the Match is over.',
       'If neither player types for 10 seconds, the Match ends in Peace.',
     ],
     modes: [
-      'Practice: play alone against an endless stream of words that keeps getting faster.',
+      'Practice: play alone against an endless stream of words that keeps getting faster, or take on the computer with power-ups, even while you wait for an opponent.',
       'Public match: get matched with another player online, in English or Spanish.',
       'Private match: send an Invite link to a friend.',
     ],
@@ -118,12 +118,12 @@ export const PAGE_TEXT: Record<Language, { intro: string; howToTitle: string; ho
     howTo: [
       'Defiende: escribe la palabra que vuela hacia ti y pulsa Enter para destruirla.',
       'Ataca: escribe tu palabra roja y pulsa Enter para dispararla a la nave enemiga.',
-      'Potenciadores: en las partidas contra otra persona, algunas palabras brillan. Escribe una antes de que llegue para ganar un potenciador y pulsa Tab para usarlo.',
+      'Potenciadores: en las partidas contra otra persona o contra el ordenador, algunas palabras brillan. Escribe una antes de que llegue para ganar un potenciador y pulsa Tab para usarlo.',
       'Cada jugador tiene 3 vidas. Cada palabra que llega a tu nave te quita una. Si pierdes las 3, la partida termina.',
       'Si ningún jugador escribe durante 10 segundos, la partida termina en paz.',
     ],
     modes: [
-      'Práctica: juega solo contra palabras sin fin que van cada vez más rápido.',
+      'Práctica: juega solo contra palabras sin fin que van cada vez más rápido o enfréntate al ordenador con potenciadores, incluso mientras esperas a un rival.',
       'Partida pública: juega contra otra persona en línea, en español o en inglés.',
       'Partida privada: envía un enlace de invitación a un amigo.',
     ],

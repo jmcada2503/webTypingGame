@@ -1,5 +1,5 @@
 import type { SoundSettings } from '../audio/soundSettings';
-import type { FlowState, Language, MatchKind } from '../flow/types';
+import { runOf, searchOf, type FlowState, type Language, type MatchKind } from '../flow/types';
 import type { MatchDetails, MatchStats } from '../match/MatchEngine';
 import type { ConnectionRecord } from '../net/errors';
 import type { PracticeResult } from '../practice/PracticeSession';
@@ -13,8 +13,8 @@ export interface TrackerDeps {
   now: () => number;
   /** The online Match being played (or just played). */
   match: () => { stats: MatchStats; details: MatchDetails } | null;
-  /** The Practice run being played (or just played). */
-  practice: () => { result: PracticeResult; missed: string[] } | null;
+  /** The Practice run being played (or just played). `powerUps`: only in a run with them. */
+  practice: () => { result: PracticeResult; missed: string[]; powerUps?: { won: number; used: string[] } | null } | null;
   /** The opponent connection the Match runs on. */
   online: () => { matchId: string; lang: Language; rttMs: number | null } | null;
   randomId?: () => string;
@@ -25,7 +25,7 @@ export interface TrackerDeps {
 const LETTERS_PER_WORD = 5;
 /** How-to seconds left above which leaving it counts as skipping it (Enter), not the auto-start. */
 const SKIP_SLACK_SECONDS = 0.25;
-/** Power-ups used that a Match record lists, at most (the server takes no more). */
+/** Power-ups used that a Match or Practice record lists, at most (the server takes no more). */
 const MAX_POWER_UPS = 40;
 
 const round = (n: number, places = 3) => Math.round(n * 10 ** places) / 10 ** places;
@@ -34,13 +34,14 @@ const randomId = () => Math.random().toString(36).slice(2, 12).padEnd(6, '0');
 /**
  * Turns what the player goes through into metrics records. It watches the screen flow (`observe`, every
  * frame or so) and is told about connection attempts and Shot checks; it never changes the game.
- * - leaving a Match → `match` (my side), leaving a Practice run → `practice`
- * - leaving the waiting screen before an opponent was found → `mm`
+ * - leaving a Match → `match` (my side), leaving a Practice run (either kind) → `practice`
+ * - a search ending before an opponent was found → `mm`. It is one search on the waiting screen and in Practice meanwhile
  * - leaving an online end screen → `rematch` (how the offer was settled)
  */
 export class MetricsTracker {
   private prev: FlowState | null = null;
   private kind: MatchKind = 'public';
+  /** When the open search began. */
   private waitStart: number | null = null;
   /** Matchmaking wait and how-to choice, for the first Match of the next connection. */
   private pendingWait: number | null = null;
@@ -49,6 +50,8 @@ export class MetricsTracker {
   /** The Match being played: its connection, number on it, and the checks of the opponent's Shots. */
   private current: { mid: string; n: number; lang: Language; rtt: number | null; wait: number | null; howto: 'skipped' | 'auto' | null; invalid: number; near: number } | null = null;
   private played = new Map<string, number>();
+  /** A Practice run is on and not reported yet. */
+  private practising = false;
   /** Last Match's connection and number, and what the Rematch offer went through. */
   private rematch: { mid: string; n: number; sawDeclined: boolean; sawExpired: boolean; sawLeft: boolean } | null = null;
 
@@ -65,23 +68,22 @@ export class MetricsTracker {
     this.prev = next;
     if (!prev) return;
     if (prev.screen === 'end' && prev.mode === 'versus') this.watchRematch(prev);
-    if (prev.screen === next.screen && !(next.screen === 'waiting' && prev.screen === 'waiting' && prev.phase !== next.phase)) return;
-
-    if (prev.screen === 'howto' && next.screen === 'waiting') {
-      this.lastHowto = prev.secondsLeft > SKIP_SLACK_SECONDS ? 'skipped' : 'auto';
-    }
-    if (next.screen === 'waiting' && prev.screen !== 'waiting') {
-      this.kind = next.kind;
+    // Before the screens are compared: in Practice a search can begin or end with the screen staying the same.
+    const search = searchOf(next);
+    if (search && !searchOf(prev)) {
+      this.kind = search.kind;
       this.waitStart = this.deps.now();
-      if (prev.screen !== 'howto') this.lastHowto = null; // Search again: no how-to this time
+      // Search again, or from Practice: no how-to this time.
+      this.lastHowto = prev.screen !== 'howto' ? null : prev.secondsLeft > SKIP_SLACK_SECONDS ? 'skipped' : 'auto';
     }
-    if (prev.screen === 'waiting' && prev.phase === 'searching' && (next.screen !== 'waiting' || next.phase === 'connecting')) {
-      this.leftSearching(next);
-    }
+    if (!search && searchOf(prev)) this.searchEnded(next);
+    if (prev.screen === next.screen) return;
+
     if (prev.screen === 'end' && prev.mode === 'versus') this.rematchSettled(next.screen === 'countdown' || next.screen === 'starting' || next.screen === 'match');
     if (next.screen === 'match' && prev.screen !== 'match' && next.mode === 'versus') this.matchBegan();
-    if (prev.screen === 'match' && next.screen !== 'match') {
-      if (prev.mode === 'practice') this.practiceEnded();
+    if (next.screen === 'match' && next.mode === 'practice') this.practising = true;
+    if (prev.screen === 'match') {
+      if (prev.mode === 'practice') this.practiceEnded(prev, next);
       else this.matchEnded(endingOf(next));
     }
   }
@@ -111,18 +113,17 @@ export class MetricsTracker {
     else this.current.near++;
   }
 
-  /** The tab is going away: a Match or Practice run still on counts as quit. */
+  /** The tab is going away: a Match or Practice run still on counts as quit (once, even if the page comes back). */
   pageHidden() {
     const s = this.prev;
     if (s?.screen !== 'match') return;
-    if (s.mode === 'practice') this.practiceEnded();
+    if (s.mode === 'practice') this.practiceEnded(s, null);
     else this.matchEnded('quit');
-    this.prev = null;
   }
 
   // ---- internals ----
 
-  private leftSearching(next: FlowState) {
+  private searchEnded(next: FlowState) {
     if (this.waitStart === null) return;
     const wait = Math.max(0, Math.round(this.deps.now() - this.waitStart));
     this.waitStart = null;
@@ -132,7 +133,9 @@ export class MetricsTracker {
       this.pendingHowto = this.lastHowto;
       return;
     }
-    const why = next.screen === 'menu' && next.serversResting ? 'resting' : next.screen === 'error' ? 'error' : 'left';
+    // Practice going on without its search: only resting servers do that.
+    const resting = (next.screen === 'menu' && next.serversResting) || runOf(next) !== null;
+    const why = resting ? 'resting' : next.screen === 'error' ? 'error' : 'left';
     this.deps.report({ t: 'mm', kind: this.kind, lang: this.deps.language(), wait, why });
   }
 
@@ -202,14 +205,25 @@ export class MetricsTracker {
     this.rematch = { mid: c.mid, n: c.n, sawDeclined: false, sawExpired: false, sawLeft: false };
   }
 
-  private practiceEnded() {
+  /** `next`: the state after the run, null when the tab closes. */
+  private practiceEnded(last: FlowState, next: FlowState | null) {
+    if (!this.practising) return;
+    this.practising = false;
     const run = this.deps.practice();
     if (!run) return;
     const r = run.result;
+    const kind = runOf(last)?.kind ?? 'classic';
+    const powerUps = kind === 'powerUps' ? run.powerUps : null;
+    const result = kind === 'powerUps' && next?.screen === 'end' ? next.result : null;
     this.deps.report({
       ...this.soundSnapshot(),
       t: 'practice',
       rid: (this.deps.randomId ?? randomId)(),
+      run: kind,
+      won: result === 'won' ? true : result === 'lost' ? false : null,
+      wq: searchOf(last) !== null,
+      pw: powerUps?.won ?? null,
+      pu: powerUps?.used.slice(0, MAX_POWER_UPS) ?? null,
       lang: this.deps.language(),
       at: Math.round(this.deps.now()),
       dur: round(r.survivedSeconds),

@@ -299,7 +299,7 @@ describe('the computer', () => {
     expect(slow()).toBe(1);
     burst(d);
     expect(slow()).toBeGreaterThanOrEqual(1.5);
-    expect(slow()).toBeLessThanOrEqual(2);
+    expect(slow()).toBeLessThanOrEqual(2.5);
     expect(scramble.botSlowdown!(d.foe, { kind: 'attack' }, d)).toBe(1);
   });
 

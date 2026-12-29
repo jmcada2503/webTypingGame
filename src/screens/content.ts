@@ -1,5 +1,5 @@
 import type { MatchStats } from '../match/MatchEngine';
-import type { Language, MatchKind } from '../flow/types';
+import type { Language, MatchKind, PracticeKind } from '../flow/types';
 import { PRACTICE_RAMP } from '../practice/PracticeDirector';
 import type { PracticeResult } from '../practice/PracticeSession';
 import type { PaletteColor } from '../render/AsciiRenderer';
@@ -28,10 +28,22 @@ export function placeholderOnline(seconds: number): OnlineCounts {
 }
 
 export const MENU_ITEMS = [
-  { key: 'practice', label: 'PRACTICE', desc: 'PLAY ALONE. WORDS KEEP COMING UNTIL YOU RUN OUT OF LIVES.', online: false },
+  { key: 'practice', label: 'PRACTICE', desc: 'PLAY ALONE: CLASSIC, OR WITH POWER-UPS AGAINST THE COMPUTER.', online: false },
   { key: 'public', label: 'PUBLIC MATCH', desc: 'FACE A RANDOM OPPONENT ONLINE.', online: true },
   { key: 'private', label: 'PRIVATE MATCH', desc: 'PLAY A FRIEND. YOU GET AN INVITE LINK TO SHARE.', online: true },
 ] as const;
+
+/** The two kinds of Practice, the first one selected to begin with, as offered on the menu (`desc`, by lines) and on the waiting screen (`short`). */
+export const PRACTICE_KINDS: readonly { kind: PracticeKind; label: string; desc: readonly string[]; short: string }[] = [
+  { kind: 'powerUps', label: '[1] WITH POWER-UPS', desc: ['A FULL MATCH AGAINST THE COMPUTER.', 'TYPE GLOWING WORDS TO WIN POWER-UPS,', 'PRESS TAB TO USE THEM.'], short: 'A FULL MATCH AGAINST THE COMPUTER' },
+  { kind: 'classic', label: '[2] CLASSIC', desc: ['WORDS KEEP COMING AND GET FASTER,', 'UNTIL YOU RUN OUT OF LIVES.', 'NO POWER-UPS.'], short: 'WORDS KEEP COMING AND GET FASTER' },
+];
+
+/** The question before a run from the menu: look for a real opponent meanwhile? */
+export const SEARCH_ANSWERS: readonly { search: boolean; label: string; desc: readonly string[] }[] = [
+  { search: true, label: '[1] YES, SEARCH', desc: ['PRACTICE WHILE WE LOOK FOR SOMEONE.', 'THE REAL MATCH STARTS', 'AS SOON AS SOMEONE JOINS.'] },
+  { search: false, label: '[2] NO, JUST PRACTICE', desc: ['NOBODY INTERRUPTS YOU.'] },
+];
 
 /** The next menu card in direction `d`, wrapping around and skipping the online cards while servers rest. */
 export function moveSelection(sel: number, d: 1 | -1, resting: boolean): number {
@@ -162,7 +174,7 @@ export function countingScore(score: number, t: number): number {
 const PRACTICE_BEST_KEY = 'practice.best';
 
 /**
- * Check a finished run against the best score of this browser session (sessionStorage until there are accounts)
+ * Check a finished run against the best score kept in this browser (localStorage until there are accounts)
  * and save it if it beats it. The best is read before saving, so `bestBefore` is the one this run was up against.
  * A score of 0 is never a best. Storage that is missing or throws (private mode, full) just means no best.
  */

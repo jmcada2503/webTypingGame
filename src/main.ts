@@ -18,6 +18,7 @@ import { runKeyboardGate } from './app/runKeyboardGate';
 import { installDevKeys } from './dev/devKeys';
 import { FakeBackend } from './flow/FakeNetwork';
 import { ScreenFlow } from './flow/ScreenFlow';
+import { runOf } from './flow/types';
 import { KeyboardTypingInput } from './input/KeyboardTypingInput';
 import { REMATCH_INDEX_STRIDE, createAttackWordSource } from './match/attackWords';
 import { MATCH_FLIGHT, MatchEngine } from './match/MatchEngine';
@@ -31,11 +32,13 @@ import { listVersion, playerId } from './net/identity';
 import { OnlineNetwork } from './net/OnlineNetwork';
 import { startPresence } from './net/presence';
 import { createServerStatus } from './net/serverStatus';
+import { ComputerLevel } from './powerups/computerLevel';
 import { PowerUpLayer } from './powerups/PowerUpLayer';
+import { PowerUpSession } from './powerups/PowerUpSession';
 import { POWER_UPS } from './powerups/registry';
 import { POWER_UP_SOUNDS } from './powerups/sounds';
 import { PracticeSession } from './practice/PracticeSession';
-import { ScreenHost, type CreateLayer } from './screens/ScreenHost';
+import { ScreenHost, type CreateLayer, type CreateMatch } from './screens/ScreenHost';
 import { howtoScreen } from './screens/howtoScreen';
 import { countdownScreen } from './screens/countdownScreen';
 import { menuScreen } from './screens/menuScreen';
@@ -99,13 +102,14 @@ const [en, es] = await wordListsLoading;
 const wordLists = { en, es };
 const versions = { en: listVersion(wordLists.en), es: listVersion(wordLists.es) };
 
-const pid = playerId();
+// With `npm run dev` each window is a player of its own, so two of them can meet in Matchmaking.
+const pid = import.meta.env.DEV ? playerId(sessionStorage) : playerId();
 /** Metrics (`POST /api/report`): Matches, Practice runs, connection attempts, Matchmaking give-ups, Rematches. */
 const report = createReporter(pid, clientInfo(navigator.userAgent, safeStorage, new Date().toISOString().slice(0, 10)));
 // Assigned below, once the flow exists; connection records can only arrive after that.
 let metrics: MetricsTracker | null = null;
 // `?fake` plays against the in-memory stand-in (with the dev keys) instead of the real backend and WebRTC.
-const backend = new URLSearchParams(location.search).has('fake') ? new FakeBackend() : null;
+const backend = new URLSearchParams(location.search).has('fake') ? new FakeBackend(1500) : null;
 const online = backend
   ? null
   : new OnlineNetwork({
@@ -145,24 +149,30 @@ const soundPanel = new SoundPanel(
     sound.play(row === 'keyClicks' ? 'settingsKeyBlip' : 'settingsBlip');
   },
 );
-const screens = { ...simpleScreens(flow, () => practice?.result() ?? null, () => (lastMatch ? { stats: lastMatch.stats(), enemyDamage: lastMatch.state().enemyDamage } : null), { play, pictureOn }), menu: menuScreen(flow, copyText, onlineCounts, isFullscreen, { panel: soundPanel, settings: () => soundSettings }, play), howto: howtoScreen(flow, POWER_UPS, play), waiting: waitingScreen(flow, copyText, onlineCounts, play), countdown: countdownScreen(), opponentLeft: opponentLeftScreen(flow, play) };
+/** How hard the computer is in Practice with power-ups. */
+const computerLevel = new ComputerLevel(safeStorage);
+const screens = { ...simpleScreens(flow, () => practice?.result() ?? null, () => (lastMatch ? { stats: lastMatch.stats(), enemyDamage: lastMatch.state().enemyDamage } : null), { play, pictureOn }, () => (practice instanceof PowerUpSession ? { stats: practice.stats(), enemyDamage: practice.state().enemyDamage } : null), () => computerLevel.harder()), menu: menuScreen(flow, copyText, onlineCounts, isFullscreen, { panel: soundPanel, settings: () => soundSettings }, play), howto: howtoScreen(flow, POWER_UPS, play), waiting: waitingScreen(flow, copyText, onlineCounts, play), countdown: countdownScreen(), opponentLeft: opponentLeftScreen(flow, play) };
 
 /** The Match and Practice sounds: key presses (from the sessions), game events and PEACE IN ticks (from the host). */
 const matchSounds = new MatchSounds(play as (id: string) => void);
 /** The Practice run being played (or the last one), so its end screen can show the results. */
-let practice: PracticeSession | null = null;
+let practice: PracticeSession | PowerUpSession | null = null;
 /** How many Matches each connection has started (the first, then Rematches): picks the Attack-word indices. */
 const matchesPlayed = new Map<string, number>();
 /** The online Match being played (or the last one), so its end screen can show the stats. */
 let lastMatch: MatchSession | null = null;
 
 /**
- * What runs on the Match screen. Practice: the real `PracticeSession`. Online: the Match engine with my seeded
+ * What runs on the Match screen. Practice: a `PracticeSession` (Classic) or a `PowerUpSession` (against the computer). Online: the Match engine with my seeded
  * Attack words, the opponent's Shots checked against their seed, and the P2P channel to them. With `?fake` there
  * is no opponent channel: a local seed and no transport.
  */
-const createMatch = (mode: 'versus' | 'practice') => {
-  if (mode === 'practice') return (practice = new PracticeSession({ list: wordLists[flow.language()], onKey: matchSounds.key.bind(matchSounds) }));
+const createMatch: CreateMatch = (_mode, run) => {
+  if (run) {
+    const options = { list: wordLists[flow.language()], onKey: matchSounds.key.bind(matchSounds) };
+    return (practice = run.kind === 'classic' ? new PracticeSession(options) : new PowerUpSession({ ...options, powerUps: POWER_UPS, bot: computerLevel.settings(), onOver: (end) => computerLevel.ended(end) }));
+  }
+  const mode = 'versus';
   const opponent = online?.currentMatch();
   if (!opponent) {
     const attackWords = createAttackWordSource(Math.floor(Math.random() * 2 ** 32), wordLists[flow.language()]);
@@ -195,9 +205,9 @@ const createMatch = (mode: 'versus' | 'practice') => {
   });
   return (lastMatch = new MatchSession(engine, opponent.transport));
 };
-/** The look and sound of the power-ups over an online Match. Practice has none. */
+/** The look and sound of the power-ups over an online Match, or one against the computer. Classic Practice has none. */
 const createLayer: CreateLayer = (match) =>
-  match instanceof MatchSession && match.arena ? new PowerUpLayer({ arena: match.arena, source: match, powerUps: POWER_UPS, stage: view, play: play as (id: string) => void }) : null;
+  (match instanceof MatchSession || match instanceof PowerUpSession) && match.arena ? new PowerUpLayer({ arena: match.arena, source: match, powerUps: POWER_UPS, stage: view, play: play as (id: string) => void }) : null;
 const host = new ScreenHost(view, flow, screens, createMatch, matchSounds, createLayer);
 const shell = new AppShell(view, host, input);
 // The power-ups' sounds are ready about a second after the audio starts, long before the first Match.
@@ -226,7 +236,7 @@ shell.onFrame((_events, dt) => {
   }
   if (!music) return;
   const s = flow.state();
-  const mode = s.screen === 'match' ? s.mode : 'practice';
+  const mode = s.screen === 'match' && runOf(s)?.kind !== 'classic' ? 'versus' : 'practice'; // the computer is an opponent
   music.update(dt, musicStateOf(s, host.screenShown), (matchTime) => musicInputsOf(host.state(), mode, matchTime), endMoodOf(s));
 });
 // The page's crawlable text (title, how to play) gives way to the game.
@@ -234,11 +244,11 @@ document.documentElement.classList.add('game-ready');
 shell.start();
 // F toggles fullscreen on every screen but the Match, where it is a letter being typed (Esc also leaves fullscreen).
 window.addEventListener('keydown', (e) => {
-  if (isFullscreenKey(e) && host.screenShown !== 'match') void shell.toggleFullscreen();
+  if (isFullscreenKey(e) && !host.typing) void shell.toggleFullscreen();
 });
 // M mutes on every screen but the Match (where it is a letter being typed), the sound settings panel included.
 window.addEventListener('keydown', (e) => {
-  if ((e.key !== 'm' && e.key !== 'M') || e.ctrlKey || e.metaKey || e.altKey || e.repeat || host.screenShown === 'match') return;
+  if ((e.key !== 'm' && e.key !== 'M') || e.ctrlKey || e.metaKey || e.altKey || e.repeat || host.typing) return;
   changeSound(toggleMute(soundSettings));
   if (!soundSettings.muted) sound.play('settingsBlip');
 });
@@ -251,7 +261,7 @@ if (online) {
     language: () => flow.language(),
     now: () => Date.now(),
     match: () => (lastMatch ? { stats: lastMatch.stats(), details: lastMatch.details() } : null),
-    practice: () => (practice ? { result: practice.result(), missed: practice.missedWords() } : null),
+    practice: () => (practice ? { result: practice.result(), missed: practice.missedWords(), powerUps: practice instanceof PowerUpSession ? practice.powerUps() : null } : null),
     online: () => {
       const m = online.currentMatch();
       return m ? { matchId: m.matchId, lang: m.lang, rttMs: m.oneWaySeconds() * 2000 || null } : null;

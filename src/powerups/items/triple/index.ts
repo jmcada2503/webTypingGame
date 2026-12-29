@@ -14,6 +14,7 @@ const triple: PowerUp = {
   color: 'red',
   kind: 'load',
   modifyShot,
+  glowFavors: 'return', // with two more of them still coming
   botSlowdown,
   wordLook: tripleLook,
   view: () => new TripleView(),

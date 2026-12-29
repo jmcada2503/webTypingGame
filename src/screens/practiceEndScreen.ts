@@ -5,11 +5,10 @@ import type { PlaySound } from '../audio/sounds';
 import type { TextGrid } from '../render/AsciiRenderer';
 import { SCORE_COUNT_SECONDS, countingScore, practiceDifficulty, practiceScore, practiceStatCells, practiceVerdict, settlePracticeBest } from './content';
 import { COLS, blink, centered, put, twoTone } from './draw';
-import { act, moved } from './screenSound';
+import { practiceResultMenu } from './practiceOptions';
 
 type EndState = Extract<FlowState, { screen: 'end' }>;
 
-const OPTIONS = ['PLAY AGAIN', 'MENU'] as const;
 const fmt = (n: number) => n.toLocaleString('en-US');
 /** The fastest the count-up ticks. */
 const TICK_SECONDS = 0.07;
@@ -37,19 +36,19 @@ interface Shown {
 
 /**
  * The Practice game over (variant A of the Practice game over prototype): a huge GAME OVER, a small score that
- * counts up, then the session best (or NEW BEST!) and a verdict word, a 3×2 stat grid, and Play again / Menu as a
- * row (arrows or hjkl, Enter; Q goes to the menu).
+ * counts up, then the session best (or NEW BEST!) and a verdict word, a 3×2 stat grid, and the Practice
+ * options as a row (`practiceResultMenu`).
  */
-export function practiceEndScreen(flow: ScreenFlow, practiceResult: () => PracticeResult | null, storage: () => Pick<Storage, 'getItem' | 'setItem'> = () => sessionStorage, sound: PracticeEndSound = {}) {
+export function practiceEndScreen(flow: ScreenFlow, practiceResult: () => PracticeResult | null, storage: () => Pick<Storage, 'getItem' | 'setItem'> = () => localStorage, sound: PracticeEndSound = {}) {
   const play = sound.play ?? (() => {});
   const pictureOn = sound.pictureOn ?? (() => true);
-  let sel = 0;
+  const menu = practiceResultMenu(flow, play);
   let shown: Shown | null = null;
 
   return {
     enter(s: EndState) {
       if (s.mode !== 'practice') return;
-      sel = 0;
+      menu.reset();
       const result = practiceResult();
       if (!result) return void (shown = null);
       const score = practiceScore(result);
@@ -86,22 +85,11 @@ export function practiceEndScreen(flow: ScreenFlow, practiceResult: () => Practi
           put(text, col, row + 1, value, 'fg');
         });
       }
-      const labels = OPTIONS.map((o, i) => (i === sel ? `> ${o} <` : `  ${o}  `));
-      const gap = 8;
-      let x = (COLS - labels.reduce((n, l) => n + l.length, 0) - gap) / 2;
-      labels.forEach((l, i) => {
-        put(text, x, 31, l, i === sel ? (blink(t, 3) ? 'yellow' : 'fg') : 'dim');
-        x += l.length + gap;
-      });
+      menu.draw(text, t, s, 31);
     },
 
     onKey(e: KeyboardEvent, s: EndState) {
-      if (s.mode !== 'practice') return;
-      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-      if (k === 'ArrowRight' || k === 'ArrowDown' || k === 'l' || k === 'j') sel = moved(play, sel, (sel + 1) % OPTIONS.length);
-      else if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'h' || k === 'k') sel = moved(play, sel, (sel + OPTIONS.length - 1) % OPTIONS.length);
-      else if (k === 'Enter') act(flow, play, 'menuConfirm', () => (OPTIONS[sel] === 'PLAY AGAIN' ? flow.playAgain() : flow.backToMenu()));
-      else if (k === 'q') act(flow, play, 'menuBack', () => flow.backToMenu());
+      if (s.mode === 'practice') menu.onKey(e, s);
     },
   };
 }

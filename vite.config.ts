@@ -13,7 +13,9 @@ export default defineConfig({
     rollupOptions: { input: { main: "index.html", sandbox: "sandbox/index.html" } },
   },
   // Other checkouts live under .claude/ (agent worktrees): changes there must not reload the page being tested.
-  server: { watch: { ignored: ["**/.claude/**"] } },
+  // 127.0.0.1: when localhost only answers on IPv6 (Vite's default here), Firefox and Zen find no address for WebRTC and
+  // no online Match can connect. The page is still http://localhost:5173.
+  server: { host: "127.0.0.1", watch: { ignored: ["**/.claude/**"] } },
   // Other checkouts under .claude/ (agent worktrees) hold copies of the tests: skip them.
   test: { exclude: ["**/node_modules/**", "**/dist/**", ".claude/**"] },
 });

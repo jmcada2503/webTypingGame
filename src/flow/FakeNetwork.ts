@@ -3,9 +3,11 @@ import { RESUME_SECONDS, type FlowNetwork, type Language, type NetworkEvent } fr
 /**
  * An in-memory stand-in for matchmaking plus the P2P channel, for tests and for building screens before
  * the real network exists. One backend, many endpoints (one per player); everything happens synchronously.
- * Pairing sends both players `matched` and then `connected` straight away.
+ * Pairing sends both players `matched` and then `connected`, straight away unless `connectMs` says otherwise.
  */
 export class FakeBackend {
+  constructor(private readonly connectMs = 0) {}
+
   private queues = new Map<Language, FakeEndpoint[]>();
   /** Private matches by code: the host, and whether a guest already joined. */
   private invites = new Map<string, { host: FakeEndpoint; full: boolean }>();
@@ -69,8 +71,13 @@ export class FakeBackend {
     b.peer = a;
     a.deliver({ type: 'matched' });
     b.deliver({ type: 'matched' });
-    a.deliver({ type: 'connected' });
-    b.deliver({ type: 'connected' });
+    const connected = () => {
+      if (a.peer !== b) return; // one left meanwhile
+      a.deliver({ type: 'connected' });
+      b.deliver({ type: 'connected' });
+    };
+    if (this.connectMs > 0) setTimeout(connected, this.connectMs);
+    else connected();
   }
 }
 

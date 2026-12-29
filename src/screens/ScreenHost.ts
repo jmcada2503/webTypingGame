@@ -1,7 +1,7 @@
 import type { GameSession, SessionStatus } from '../app/GameSession';
 import { heardOnce } from '../audio/matchSounds';
 import type { ScreenFlow } from '../flow/ScreenFlow';
-import type { FlowState, PlayMode } from '../flow/types';
+import { runOf, type FlowState, type PlayMode, type PracticeRun } from '../flow/types';
 import type { TypingInput } from '../input/TypingInput';
 import type { TextGrid } from '../render/AsciiRenderer';
 import { SCREEN_TRANSITION } from '../render/ScreenFilters';
@@ -10,19 +10,23 @@ import { NOT_IDLE, type GameViewState, type ViewEvent } from '../view/GameViewSt
 import { GO_SECONDS, goFlash } from './content';
 import { bigNumber } from './countdownScreen';
 import { ENDINGS, endingFrame, endingMoments, rematchClockStart, type EndingResult } from './endings';
+import { practiceOverlay } from './practiceOverlay';
 import type { ScreenSet } from './Screen';
-import { ScreenTransition, type ScreenId, transitionFor, visualOf } from './ScreenTransition';
+import { GLITCH, ScreenTransition, type ScreenId, transitionFor, visualOf } from './ScreenTransition';
 
 /** What the game scene shows when no Match is feeding it (the TV gap before the Match). */
 const IDLE_STATE: GameViewState = { lives: 3, typedWord: '', attackWord: '', wordBullets: [], shots: [], enemyDamage: 0, pace: { player: 0, enemy: 0 }, idle: NOT_IDLE };
 
-/** Creates the session that plays one Match (or Practice). Online play and Practice each bring their own. */
-export type CreateMatch = (mode: PlayMode) => GameSession;
+/** Creates the session that plays one Match (`run` null) or Practice run. Online play and each kind of Practice bring their own. */
+export type CreateMatch = (mode: PlayMode, run: PracticeRun | null) => GameSession;
+
+/** A player pulled out of Practice is in the middle of a word: for this long no key reaches the new screen. */
+const QUIET_SECONDS = 2;
 
 /** `held`: the opponent's signal is lost or just back, time stands still. `over`: its ending plays, or they left. */
 export type MatchPhase = 'playing' | 'held' | 'over';
 
-/** What the power-ups draw and play over one online Match (`PowerUpLayer`). */
+/** What the power-ups draw and play over one Match (`PowerUpLayer`). */
 export interface MatchLayer {
   /**
    * Every frame the Match is on screen, after its own update: returns `state` with the power-ups' looks. `dt` is 0 while
@@ -32,7 +36,7 @@ export interface MatchLayer {
   dispose(): void;
 }
 
-/** Makes the layer for a Match that just began; null when it has no power-ups (Practice). */
+/** Makes the layer for a Match that just began; null when it has no power-ups (Classic Practice). */
 export type CreateLayer = (match: GameSession) => MatchLayer | null;
 
 /** What the host tells the sounds while a Match or Practice run is going. */
@@ -40,6 +44,9 @@ export interface MatchSoundSink {
   events(events: readonly ViewEvent[]): void;
   frame(state: GameViewState): void;
 }
+
+/** Where a Practice run goes when an opponent is found or its search fails; the player's own ways out lead elsewhere. */
+const stoppedByNetwork = (s: FlowState) => (s.screen === 'waiting' && s.phase === 'connecting') || s.screen === 'countdown' || s.screen === 'error' || s.screen === 'opponentLeft';
 
 /**
  * Runs the app: it advances the `ScreenFlow`, draws the screen the flow is on, plays the screen-change effect
@@ -71,6 +78,9 @@ export class ScreenHost implements GameSession {
   private rematchHoldLeft: number | null = null;
   /** A Match or Practice run just ended: its ending scene plays (`t` seconds in) before the screen changes. */
   private ending: { result: EndingResult; t: number; started: boolean } | null = null;
+  /** The flow was in a Practice run last frame, and the quiet seconds left since an opponent (or an error) stopped one. */
+  private practising = false;
+  private quietLeft = 0;
 
   constructor(
     private readonly view: GameView,
@@ -90,6 +100,11 @@ export class ScreenHost implements GameSession {
   /** The screen on view (it lags the flow while a screen-change effect or an ending plays). */
   get screenShown(): ScreenId {
     return this.displayed;
+  }
+
+  /** Letters are being typed (or were, a moment ago): they are not shortcuts now. */
+  get typing(): boolean {
+    return this.displayed === 'match' || this.quietLeft > 0;
   }
 
   start() {
@@ -115,7 +130,14 @@ export class ScreenHost implements GameSession {
     this.flow.update(dt);
     this.transition.update(dt);
     this.screenTime += dt;
+    this.quietLeft = Math.max(0, this.quietLeft - dt);
     const next = this.flow.state();
+    if (this.practising && stoppedByNetwork(next)) {
+      // The Countdown may be running already: no waiting for the TV gap or the ending to finish.
+      this.quietLeft = QUIET_SECONDS;
+      this.transition.cut(GLITCH, () => this.swap());
+    }
+    this.practising = runOf(next) !== null;
     if (!this.transition.active && !this.ending) {
       const change = transitionFor(this.shown, next);
       if (change) this.transition.start(change.effect, change.hold, () => this.swap());
@@ -171,7 +193,8 @@ export class ScreenHost implements GameSession {
   private runMatch(dt: number): ViewEvent[] {
     const s = this.flow.state();
     if (s.screen !== 'match') return [];
-    if (!this.match) this.beginMatch(s.mode);
+    const run = runOf(s);
+    if (!this.match) this.beginMatch(s.mode, run);
     const match = this.match!;
     match.hold?.(s.link.status !== 'ok'); // the opponent's signal is lost, or the resume countdown runs
     let events: ViewEvent[] = [];
@@ -182,7 +205,7 @@ export class ScreenHost implements GameSession {
         this.view.setOverlay(null);
       }
       events = match.update(dt);
-      this.sounds?.events(s.mode === 'versus' ? heardOnce(events, match.status !== 'running') : events);
+      this.sounds?.events(run?.kind !== 'classic' ? heardOnce(events, match.status !== 'running') : events);
       this.sounds?.frame(match.state());
     }
     // Re-read: the session may have ended during that update. The flow ignores a result it already has.
@@ -208,19 +231,20 @@ export class ScreenHost implements GameSession {
   private finishMatch(result: EndingResult) {
     if (this.ending) return;
     this.flow.matchEnded(result);
-    const online = this.flow.state().screen === 'end' && this.shown.screen === 'match' && this.shown.mode === 'versus';
+    const after = this.flow.state();
+    const online = after.screen === 'end' && this.shown.screen === 'match' && this.shown.mode === 'versus';
     this.flow.holdRematch(online); // its clocks start together on both sides, see rematchClockStart
     this.rematchHoldLeft = online ? rematchClockStart(result) : null;
-    // The scene plays its ending before the end screen. Practice only ends when the last Life goes: the Lose ending.
-    if (this.flow.state().screen === 'end' && this.shown.screen === 'match') {
-      const shownResult = this.shown.mode === 'practice' ? 'lost' : result;
+    // The scene plays its ending before the end screen. Classic Practice only ends when the last Life goes: the Lose ending.
+    if (after.screen === 'end' && this.shown.screen === 'match') {
+      const shownResult = after.result === 'practiceOver' ? 'lost' : after.result;
       this.ending = { result: shownResult, t: 0, started: false };
       this.view.setEnding(endingFrame(shownResult, 0));
     }
   }
 
-  private beginMatch(mode: PlayMode) {
-    const match = this.createMatch(mode);
+  private beginMatch(mode: PlayMode, run: PracticeRun | null) {
+    const match = this.createMatch(mode, run);
     if (this.input) match.attachInput(this.input);
     match.start();
     this.match = match;
@@ -255,8 +279,8 @@ export class ScreenHost implements GameSession {
     const screen = this.screens[this.displayed];
     if (this.displayed === 'match') {
       this.view.setScreen(null);
-      // GO flashes over the scene for the first moments of the Match.
-      this.view.setOverlay(this.goOn ? (text) => this.drawGo(text) : null);
+      // GO flashes over the scene for the first moments of the Match; Practice has its notes.
+      this.view.setOverlay(this.goOn ? (text) => this.drawGo(text) : this.practising ? (text) => this.drawNotes(text) : null);
     } else {
       this.view.setOverlay(null);
       this.view.setScreen((text) => screen.draw(text, this.screenTime, this.shown));
@@ -265,6 +289,13 @@ export class ScreenHost implements GameSession {
 
   private drawGo(text: TextGrid) {
     if (goFlash(this.matchTime)) bigNumber(text, 'GO', 11, 13, 'green');
+  }
+
+  /** Only while the run goes on: not in the TV gap, during the ending, nor once it was left. */
+  private drawNotes(text: TextGrid) {
+    const s = this.flow.state();
+    const run = runOf(s);
+    if (s.screen === 'match' && run) practiceOverlay(text, this.matchTime, run.wait);
   }
 
   /** Typing is only for the Match: elsewhere the hidden field is switched off so letters don't pile up in it. */
@@ -283,9 +314,13 @@ export class ScreenHost implements GameSession {
     if (this.transition.active) return;
     if (this.displayed === 'match') {
       // Tab is for whoever can type now: not while the Match is held, nor once it is over. Once per press.
-      if (e.key === 'Tab' && !e.repeat && this.inputOn) this.match?.usePowerUp?.();
+      if (e.repeat) return;
+      if (e.key === 'Tab' && this.inputOn) this.match?.usePowerUp?.();
+      // Practice only (the flow ignores it in an online Match), and not during its ending.
+      if (e.key === 'Escape' && this.flow.state().screen === 'match') this.flow.leavePractice();
       return;
     }
+    if (this.quietLeft > 0) return;
     this.screens[this.displayed].onKey?.(e, this.shown);
   };
 }

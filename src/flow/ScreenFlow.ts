@@ -1,4 +1,4 @@
-import { DEFAULT_FLOW_CONFIG, MAX_SIGNAL_LOSSES, type FlowConfig, type FlowNetwork, type FlowState, type Language, type MatchKind, type MatchLink, type MenuChoice, type NetworkEvent, type RematchState } from './types';
+import { DEFAULT_FLOW_CONFIG, MAX_SIGNAL_LOSSES, runOf, searchOf, type FlowConfig, type FlowNetwork, type FlowState, type Language, type MatchKind, type MatchLink, type MenuChoice, type NetworkEvent, type PracticeKind, type PracticeRun, type RematchState } from './types';
 
 /** Floating-point slack when a timer is compared with zero. */
 const EPS = 1e-9;
@@ -32,6 +32,8 @@ export class ScreenFlow {
   private losses = 0;
   /** The Invite code being joined (a guest); null when hosting or playing Public. */
   private joinCode: string | null = null;
+  /** Seconds the current search has been open, Practice included. */
+  private waited = 0;
   /** Servers resting: online matches are blocked. */
   private resting = false;
 
@@ -71,6 +73,10 @@ export class ScreenFlow {
     else if (resting && (s.screen === 'howto' || (s.screen === 'waiting' && s.phase === 'searching'))) {
       if (s.screen === 'waiting') this.network.leave();
       this.toMenu();
+    } else if (resting && searchOf(s)) {
+      // Practising meanwhile: only the search ends.
+      this.network.leave();
+      this.setWait(null);
     }
   }
 
@@ -82,9 +88,9 @@ export class ScreenFlow {
   joinInvite(code: string) {
     const s = this.s;
     if (this.resting) return;
-    const searching = s.screen === 'waiting' && s.phase === 'searching';
+    const searching = searchOf(s) !== null;
     const between = s.screen === 'menu' || s.screen === 'howto' || s.screen === 'end' || s.screen === 'opponentLeft' || s.screen === 'error';
-    if (!searching && !between) return;
+    if (!(s.screen === 'waiting' && searching) && !between) return;
     if (searching || (s.screen === 'end' && s.mode === 'versus')) this.network.leave();
     this.joinCode = code;
     this.kind = 'private';
@@ -96,9 +102,48 @@ export class ScreenFlow {
     if (this.s.screen !== 'menu') return;
     if (this.resting && choice !== 'practice') return;
     this.joinCode = null;
-    if (choice === 'practice') return this.startPractice();
+    if (choice === 'practice') return this.practise('classic');
     this.kind = choice;
     this.s = { screen: 'howto', kind: choice, secondsLeft: this.config.howToAutoStartSeconds };
+  }
+
+  /**
+   * Start Practice. From the menu, `search` also looks for a Public opponent meanwhile (not while the servers rest).
+   * From the waiting screen the search, or the Invite, that is open stays open.
+   */
+  practise(kind: PracticeKind, search = false) {
+    const s = this.s;
+    const wait = searchOf(s);
+    if (s.screen === 'waiting' && wait) return this.startPractice({ kind, wait });
+    if (s.screen !== 'menu') return;
+    this.joinCode = null;
+    this.startPractice({ kind, wait: null });
+    if (search) this.searchWhilePractising();
+  }
+
+  /** Esc in Practice, or its result screen's way out: back to the open search, else to the menu. */
+  leavePractice() {
+    const run = runOf(this.s);
+    if (!run) return;
+    if (run.wait) this.s = { screen: 'waiting', phase: 'searching', ...run.wait };
+    else this.toMenu();
+  }
+
+  /** Practising with no search open: can a Public opponent be looked for? */
+  canSearch() {
+    return !this.resting && runOf(this.s)?.wait === null;
+  }
+
+  /** Look for a Public opponent while practising: the run goes on until one is found. */
+  searchWhilePractising() {
+    if (!this.canSearch()) return;
+    this.setWait({ kind: 'public' });
+    this.openSearch('public');
+  }
+
+  /** How long the current search has been open. */
+  waitedSeconds() {
+    return this.waited;
   }
 
   /** Enter. */
@@ -118,12 +163,13 @@ export class ScreenFlow {
 
   /** Practice results: go again. */
   playAgain() {
-    if (this.s.screen === 'end' && this.s.mode === 'practice') this.startPractice();
+    const run = runOf(this.s);
+    if (this.s.screen === 'end' && run) this.startPractice(run);
   }
 
   /** Back to the menu from an error or end screen. */
   backToMenu() {
-    if (this.s.screen === 'end' && this.s.mode === 'versus') this.network.leave();
+    if (this.s.screen === 'end' && (this.s.mode === 'versus' || searchOf(this.s))) this.network.leave();
     if (this.s.screen === 'error' || this.s.screen === 'end' || this.s.screen === 'opponentLeft') this.toMenu();
   }
 
@@ -131,11 +177,11 @@ export class ScreenFlow {
   matchEnded(result: 'won' | 'lost' | 'peace') {
     if (this.s.screen !== 'match') return;
     this.rematchHeld = false;
-    const mode = this.s.mode;
-    if (mode === 'practice') this.s = { screen: 'end', mode, result: 'practiceOver' };
+    const run = runOf(this.s);
+    if (run) this.s = { screen: 'end', mode: 'practice', result: run.kind === 'classic' || result === 'peace' ? 'practiceOver' : result, run };
     else {
       const secondsLeft = this.kind === 'private' ? null : this.config.rematchWindowSeconds;
-      this.s = { screen: 'end', mode, result, kind: this.kind, rematch: { status: 'available', secondsLeft } };
+      this.s = { screen: 'end', mode: 'versus', result, kind: this.kind, rematch: { status: 'available', secondsLeft } };
     }
   }
 
@@ -186,6 +232,7 @@ export class ScreenFlow {
   }
 
   update(dt: number) {
+    if (searchOf(this.s)) this.waited += dt;
     if (this.s.screen === 'howto') {
       const secondsLeft = this.s.secondsLeft - dt;
       if (secondsLeft <= 0) this.startWaiting(this.s.kind);
@@ -204,7 +251,7 @@ export class ScreenFlow {
       } else this.s = { ...this.s, secondsLeft };
     } else if (this.s.screen === 'starting') {
       this.timer -= dt;
-      if (this.timer <= EPS) this.s = { screen: 'match', mode: this.s.mode, link: { status: 'ok' } };
+      if (this.timer <= EPS) this.s = { ...this.s, screen: 'match', link: { status: 'ok' } };
     } else if (this.s.screen === 'end' && this.s.mode === 'versus') {
       if (!this.rematchHeld) this.tickRematch(dt, this.s.rematch);
     } else if (this.s.screen === 'match' && this.s.link.status !== 'ok') {
@@ -252,8 +299,8 @@ export class ScreenFlow {
   }
 
   /** Practice has no opponent to wait for: no Countdown, just the screen-off / black / screen-on gap. */
-  private startPractice() {
-    this.s = { screen: 'starting', mode: 'practice' };
+  private startPractice(run: PracticeRun) {
+    this.s = { screen: 'starting', mode: 'practice', run };
     this.timer = this.config.startingSeconds;
   }
 
@@ -262,8 +309,20 @@ export class ScreenFlow {
     this.s = { screen: 'countdown', mode, secondsLeft: this.config.countdownSeconds };
   }
 
+  /** Practice goes on, waiting for something else (or for nothing any more). */
+  private setWait(wait: PracticeRun['wait']) {
+    const run = runOf(this.s);
+    if (run) this.s = { ...this.s, run: { ...run, wait } } as FlowState;
+  }
+
   private startWaiting(kind: MatchKind) {
     this.s = { screen: 'waiting', kind, phase: 'searching' };
+    this.openSearch(kind);
+  }
+
+  private openSearch(kind: MatchKind) {
+    this.kind = kind;
+    this.waited = 0;
     if (kind === 'public') this.network.joinQueue(this.chosenLanguage);
     else if (this.joinCode) this.network.joinPrivate(this.joinCode);
     else this.network.createPrivate(this.chosenLanguage);
@@ -287,6 +346,15 @@ export class ScreenFlow {
   }
 
   private onNetwork(event: NetworkEvent) {
+    const run = runOf(this.s);
+    if (run) {
+      if (!run.wait) return;
+      if (event.type === 'inviteCreated') return this.setWait({ ...run.wait, inviteLink: event.link });
+      const settled = event.type === 'matched' || event.type === 'connected' || event.type === 'connectFailed' || event.type === 'inviteInvalid';
+      if (!settled) return;
+      // An opponent, or a search that failed, stops Practice at once: the other player is waiting too.
+      this.leavePractice();
+    }
     const s = this.s;
     const status = this.rematch()?.status;
     if (status !== undefined) {

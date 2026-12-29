@@ -1,6 +1,6 @@
 // What the browser reports to `POST /api/report`. Mirrors the checks in `infra/lambda/api/metrics.ts`
 // (field names are short: one log line per record, kept for half a year).
-import type { Language, MatchKind } from '../flow/types';
+import type { Language, MatchKind, PracticeKind } from '../flow/types';
 
 /** Where it ran: browser family, OS family, and whether this browser played on an earlier day. */
 export interface ClientInfo {
@@ -70,6 +70,14 @@ export interface MatchRecord extends Typing, SoundSnapshot {
 export interface PracticeRecord extends Typing, SoundSnapshot {
   t: 'practice';
   rid: string;
+  run: PracticeKind;
+  /** The player beat the computer; null in Classic, or when the run was left or interrupted. */
+  won: boolean | null;
+  /** A search for an opponent was open when the run ended. */
+  wq: boolean;
+  /** Power-ups, as in a Match record; null in Classic. */
+  pw: number | null;
+  pu: string[] | null;
   active: number;
   calib: number | null;
   start: number | null;
@@ -92,7 +100,7 @@ export interface P2pRecord {
   cand: { lh: number; ls: number; lr: number; rh: number; rs: number; rr: number };
 }
 
-/** I gave up on Matchmaking: left the waiting screen (`left`), or the servers went resting meanwhile. */
+/** I gave up on Matchmaking, waiting or practising meanwhile: left (`left`), or the servers went resting. */
 export interface MmRecord {
   t: 'mm';
   kind: MatchKind;

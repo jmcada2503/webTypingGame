@@ -10,7 +10,7 @@ The rules of one **Match** (or of **Practice**) as plain TypeScript: no DOM, no 
 | `attackWords.ts` | The seeded Attack-word picker: `pick`, `createAttackWordSource`, the difficulty curve. |
 | `ShotVerifier.ts` | Checks the opponent's Shots against their seed. |
 
-Online Matches also have power-ups, which bend several of the rules below. Their rules live in `src/powerups/` and are described in [power-ups.md](power-ups.md); Practice has none.
+Online Matches also have power-ups, which bend several of the rules below. Their rules live in `src/powerups/` and are described in [power-ups.md](power-ups.md); Classic Practice has none, and Practice with power-ups is played in an `Arena` against the computer (`PowerUpSession`), not in this engine.
 
 ## Using it
 
@@ -44,7 +44,7 @@ Engine methods: `typed(word)` (the Typed word changed, which counts as activity)
 - **Hold:** `hold(true)` freezes the engine while the opponent's signal is lost or the resume countdown runs: time, Word bullets, power-ups, Idle, Peace and presence reports all stand still; `hold(false)` goes on from there. The host drives it from the flow's `link`.
 - **Idle:** Idle means no typing. After **5 s** the engine emits one `idleNudge` (re-armed by typing). If **both** players are Idle for over **10 s** the Match ends in **Peace** (`peace` event; nobody wins). `state().idle` gives the view a continuous picture: `nudging` (the player has been Idle for 5 s, until they type), `opponentIdle` (their last report plus the time since says 5 s or more), and `peaceIn` (seconds to Peace while both are Idle: it waits for whoever has been Idle for less time; `null` otherwise). All false in Practice and after the Match ends. The Cockpit draws the nudge (marker, hint, underline; faster with a steady white `PEACE IN n` label when the opponent is Idle too) from it, timings in `src/view/cockpit/attackNudge.ts`.
 - **Pace:** letters of correct words (Word bullets destroyed plus Attack words fired) per second over the last 10 s, eased over 1 s. The opponent's Pace is whatever they last reported.
-- **Practice:** no Attack word, nothing is sent to a network, no Peace; the game calls `spawnBullet(word, flightSeconds?)` (the optional flight time lets later words fly faster). It ends when Lives reach 0. `src/practice/` drives it, see Practice below.
+- **Classic Practice** (`practice` mode): no Attack word, nothing is sent to a network, no Peace; the game calls `spawnBullet(word, flightSeconds?)` (the optional flight time lets later words fly faster). It ends when Lives reach 0. `src/practice/` drives it, see Practice below.
 - `stats()` gives counters for the results screen and the Match report: elapsed time, correct words and letters, wrong submits, Word bullets destroyed and arrived, Shots fired, hit and defended.
 
 ## Network events (`NetEvent`)

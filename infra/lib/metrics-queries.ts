@@ -11,6 +11,12 @@ export const METRICS_QUERIES: Record<string, string> = {
 | stats count_distinct(concat(mid, "#", n)) as matches, sum(t = "practice") as practiceRuns, count_distinct(pid) as players by bin(1d) as day
 | sort day desc`,
 
+  // `run` is the kind: classic, powerUps (against the computer), or empty from tabs on an older build (all Classic).
+  // The percentage is of the runs played to the end: `won` is empty in Classic and in a run left or interrupted.
+  "Practice kinds per day": `filter t = "practice"
+| stats count(*) as runs, 100 * avg(won) as beatComputerPct, sum(wq) as whileWaiting by bin(1d) as day, run
+| sort day desc`,
+
   "Returning vs new players per day": `filter t = "match" or t = "practice"
 | stats count_distinct(pid) as players by bin(1d) as day, ret
 | sort day desc`,
@@ -20,7 +26,7 @@ export const METRICS_QUERIES: Record<string, string> = {
 | sort reports desc`,
 
   "Pace and WPM": `filter t = "match" or t = "practice"
-| stats count(*) as runs, avg(wpm) as avgWpm, pct(wpm, 50) as p50, pct(wpm, 90) as p90, max(wpm) as best, avg(acc) as accuracy by t, lang, bin(1w) as week
+| stats count(*) as runs, avg(wpm) as avgWpm, pct(wpm, 50) as p50, pct(wpm, 90) as p90, max(wpm) as best, avg(acc) as accuracy by t, run, lang, bin(1w) as week
 | sort week desc`,
 
   "Hardest words": `filter t = "match" or t = "practice"

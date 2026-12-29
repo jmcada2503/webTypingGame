@@ -4,6 +4,7 @@ import '../app/app.css';
 import { AppShell } from '../app/AppShell';
 import type { GameSession, SessionStatus } from '../app/GameSession';
 import { AudioEngine } from '../audio/AudioEngine';
+import { heardOnce, MatchSounds } from '../audio/matchSounds';
 import { musicInputsOf } from '../audio/music/intensity';
 import type { MusicPlayer } from '../audio/music/MusicPlayer';
 import { DEFAULT_SOUND_SETTINGS } from '../audio/soundSettings';
@@ -52,13 +53,22 @@ class Game implements GameSession {
   private layer: PowerUpLayer | null = null;
   private shown: GameViewState | null = null;
   result: 'won' | 'lost' | null = null;
+  /** Esc: time stands still. */
+  paused = false;
+  private sounds: MatchSounds | null = null;
   private t = 0;
   private over = 0;
 
   start() {
     window.addEventListener('keydown', (e) => {
       // 3 s: whoever was still typing when it ended must not skip the result with their Enter.
-      if (e.key === 'Enter' && (!this.match || (this.result && this.over > 3))) this.begin();
+      if (e.key === 'Enter' && (!this.match || (this.result && this.over > 3))) return this.begin();
+      if (!this.match) return;
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        if (!e.repeat) this.match.usePowerUp();
+      }
+      if (e.key === 'Escape') this.match.hold((this.paused = !this.paused));
     });
     if (auto) this.begin();
     else view.setScreen((text, dt) => this.drawStart(text, dt));
@@ -68,13 +78,15 @@ class Game implements GameSession {
     this.dispose();
     this.result = null;
     this.over = 0;
+    this.paused = false;
     view.setScreen(null);
     const powerUps = only ? POWER_UPS.map((p) => (only.includes(p.id) ? p : { ...p, canWin: () => false })) : POWER_UPS;
     const play = (id: string) => {
       played.push(id);
       sound.play(id as SoundId);
     };
-    this.match = new PowerUpSession({ list, powerUps, bot, play });
+    const sounds = (this.sounds = new MatchSounds(play));
+    this.match = new PowerUpSession({ list, powerUps, bot, onKey: (key) => sounds.key(key) });
     this.layer = new PowerUpLayer({ arena: this.match.arena, source: this.match, powerUps, stage: view, play });
     this.match.arena.immortal = dev.immortal;
     this.match.arena.glowBoost = dev.glow;
@@ -92,8 +104,12 @@ class Game implements GameSession {
     const { match } = this;
     if (!match) return [];
     const events = match.update(dt);
-    if (match.status === 'won' || match.status === 'lost') this.result = match.status;
-    this.shown = this.layer!.update(match.state(), match.paused ? 0 : dt, this.result ? 'over' : 'playing');
+    this.sounds?.events(heardOnce(events, match.status !== 'running'));
+    if (!this.result && (match.status === 'won' || match.status === 'lost')) {
+      this.result = match.status;
+      if (this.result === 'won') events.push({ type: 'enemyDestroyed' }); // no ending scene here to blow it up
+    }
+    this.shown = this.layer!.update(match.state(), this.paused ? 0 : dt, this.result ? 'over' : 'playing');
     if (this.result) {
       this.over += dt;
       if (this.over > 1.2) view.setScreen((text) => this.drawResult(text));
@@ -150,7 +166,7 @@ shell.onFrame((_e, dt) => {
     loading = true;
     void import('../audio/music/MusicPlayer').then((m) => (music = m.startMusic(ctx, out)));
   }
-  const state = !game.match ? 'menu' : game.result ? (game.result === 'won' ? 'endingWin' : 'endingLose') : game.match.paused ? 'held' : 'match';
+  const state = !game.match ? 'menu' : game.result ? (game.result === 'won' ? 'endingWin' : 'endingLose') : game.paused ? 'held' : 'match';
   music?.update(dt, state, (time) => musicInputsOf(game.state(), 'versus', time), game.result === 'won' ? 1 : -1);
 });
 shell.start();

@@ -3,6 +3,8 @@ import type { TextGrid } from '../render/AsciiRenderer';
 import type { PracticeResult } from '../practice/PracticeSession';
 import { blink, centered, formatClock, twoTone } from './draw';
 import { GAME_NAME } from './content';
+import { runOf, type FlowState } from '../flow/types';
+import { computerEndScreen } from './computerEndScreen';
 import { onlineEndScreen, type OnlineStats } from './endScreens';
 import { practiceEndScreen, type PracticeEndSound } from './practiceEndScreen';
 import { act, silent } from './screenSound';
@@ -15,7 +17,7 @@ import type { Screen, ScreenSet } from './Screen';
  */
 const lines = (text: TextGrid, start: number, rows: string[], color: 'fg' | 'dim' = 'fg') => rows.forEach((r, i) => centered(text, start + i, r, color));
 
-export function simpleScreens(flow: ScreenFlow, practiceResult: () => PracticeResult | null = () => null, onlineStats: () => OnlineStats | null = () => null, sound: PracticeEndSound = {}): ScreenSet {
+export function simpleScreens(flow: ScreenFlow, practiceResult: () => PracticeResult | null = () => null, onlineStats: () => OnlineStats | null = () => null, sound: PracticeEndSound = {}, computerStats: () => OnlineStats | null = () => null, harderComputer: () => void = () => {}): ScreenSet {
   const play = sound.play ?? silent;
   const menu: Screen = {
     draw(text, t, s) {
@@ -75,18 +77,21 @@ export function simpleScreens(flow: ScreenFlow, practiceResult: () => PracticeRe
 
   const onlineEnd = onlineEndScreen(flow, onlineStats, play);
   const practiceEnd = practiceEndScreen(flow, practiceResult, undefined, sound);
+  const computerEnd = computerEndScreen(flow, computerStats, harderComputer, play);
+  /** Practice results: a run with power-ups has its own, and never touches the Classic best score. */
+  const practiceEndOf = (s: FlowState) => (runOf(s)?.kind === 'powerUps' ? computerEnd : practiceEnd);
   const end: Screen = {
     enter(s) {
-      if (s.screen === 'end') practiceEnd.enter(s);
+      if (s.screen === 'end') practiceEndOf(s).enter(s);
     },
     draw(text, t, s) {
       if (s.screen !== 'end') return;
-      if (s.mode === 'practice') practiceEnd.draw(text, t, s);
+      if (s.mode === 'practice') practiceEndOf(s).draw(text, t, s);
       else onlineEnd.draw(text, t, s);
     },
     onKey(e, s) {
       if (s.screen !== 'end') return;
-      if (s.mode === 'practice') practiceEnd.onKey(e, s);
+      if (s.mode === 'practice') practiceEndOf(s).onKey(e, s);
       else onlineEnd.onKey(e, s);
     },
   };

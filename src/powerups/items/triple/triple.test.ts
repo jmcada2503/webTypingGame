@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from 'vitest';
 import { loadWordList, type WordList } from '../../../words/wordLists';
 import { Arena } from '../../Arena';
+import { POWER_UPS } from '../../registry';
 import triple from './index';
 import { layout, wordCols } from './look';
 import { left } from './rules';
@@ -24,10 +25,10 @@ const run = (arena: Arena, seconds: number) => {
 const count = (arena: Arena, type: string) => arena.drain().events.filter((e) => e.type === type).length;
 
 describe('firing', () => {
-  test('one Attack word typed once flies as the same word three times, 1 Life each, none glowing', () => {
+  test('one Attack word typed once flies as the same word three times, 1 Life each', () => {
     const arena = setup();
     const word = fireTriple(arena);
-    expect(arena.foe.bullets.map((b) => [b.word, b.lives, b.glow, b.flight, b.power])).toEqual(Array(3).fill([word, 1, false, 0, 'triple']));
+    expect(arena.foe.bullets.map((b) => [b.word, b.lives, b.flight, b.power])).toEqual(Array(3).fill([word, 1, 0, 'triple']));
     expect(new Set(arena.foe.bullets.map((b) => b.id)).size).toBe(3);
     expect(arena.me.attackWord).not.toBe(word);
   });
@@ -53,6 +54,60 @@ describe('firing', () => {
 });
 
 describe('at the other end', () => {
+  test('one of the three glows: the one typed first, and typing it wins a power-up', () => {
+    const arena = setup();
+    const word = fireTriple(arena);
+    expect(arena.foe.bullets.map((b) => b.glow)).toEqual([true, false, false]);
+    arena.submit(arena.foe, word);
+    expect(arena.foe.slots).toHaveLength(1);
+    expect(arena.foe.bullets.map((b) => b.glow)).toEqual([false, false]);
+    arena.submit(arena.foe, word);
+    arena.submit(arena.foe, word);
+    expect(arena.foe.slots).toHaveLength(1);
+  });
+
+  test('what it gives is Return to sender about half the time, and any other the rest', () => {
+    const won = new Map<string, number>();
+    const n = 1500;
+    const random = seeded(7);
+    for (let i = 0; i < n; i++) {
+      const arena = new Arena({ list, powerUps: POWER_UPS, random });
+      arena.submit(arena.foe, fireTriple(arena));
+      const id = arena.foe.slots[0];
+      won.set(id, (won.get(id) ?? 0) + 1);
+    }
+    expect(won.get('return')! / n).toBeGreaterThan(0.45);
+    expect(won.get('return')! / n).toBeLessThan(0.65);
+    expect(won.size).toBeGreaterThanOrEqual(10); // the others are still there
+    const normal = new Map<string, number>();
+    for (let i = 0; i < n; i++) {
+      const arena = new Arena({ list, powerUps: POWER_UPS, random });
+      const id = arena.roll(arena.foe)!;
+      normal.set(id, (normal.get(id) ?? 0) + 1);
+    }
+    expect(normal.get('return')! / n).toBeLessThan(0.2); // a normal glowing word favors none
+  });
+
+  test('typed once, only that one of the three goes', () => {
+    const arena = setup();
+    arena.submit(arena.foe, fireTriple(arena));
+    expect(arena.foe.bullets).toHaveLength(2);
+  });
+
+  test('online it glows for the player it flies at, not on the screen of the one who sent it', () => {
+    const online = (attack: string) => new Arena({ list, powerUps: [triple], random: seeded(), online: { attackWords: { wordAt: () => attack }, send: () => {} } });
+    const sender = online('planet');
+    sender.use(sender.me, 'triple');
+    sender.submit(sender.me, 'planet');
+    expect(sender.foe.bullets.map((b) => b.glow)).toEqual([false, false, false]);
+    const target = online('rocket');
+    target.receive({ type: 'power', id: 'triple' });
+    target.receive({ type: 'shot', i: 0, t: 0, word: 'planet' });
+    expect(target.me.bullets.map((b) => b.glow)).toEqual([true, false, false]);
+    target.submit(target.me, 'planet');
+    expect(target.me.slots).toHaveLength(1);
+  });
+
   test('each time it is typed exactly one goes; three times clears it and nothing is lost or left', () => {
     const arena = setup();
     const word = fireTriple(arena);

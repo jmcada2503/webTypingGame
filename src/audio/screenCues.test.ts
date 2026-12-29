@@ -25,7 +25,7 @@ const end = (result: 'won' | 'lost' | 'peace', rematch: RematchState = { status:
 const countdown = (secondsLeft: number): FlowState => ({ screen: 'countdown', mode: 'versus', secondsLeft });
 
 describe('the Match starting and ending', () => {
-  test('each ending has its own sound; Practice always ends in the Lose ending', () => {
+  test('each ending has its own sound; Classic Practice ends in the Lose ending', () => {
     expect(played(at(match()), at(end('won')))).toEqual(['winEnding']);
     expect(played(at(match()), at(end('lost')))).toEqual(['loseEnding']);
     expect(played(at(match()), at(end('peace')))).toEqual(['peaceEnding']);
@@ -47,6 +47,32 @@ describe('the Match starting and ending', () => {
 
   test('an opponent found and connected in the same moment still sounds, with the first tick', () => {
     expect(played(at({ screen: 'waiting', kind: 'public', phase: 'searching' }), at(countdown(5)))).toEqual(['opponentFound', 'countdownTick']);
+  });
+});
+
+describe('while practising', () => {
+  const searching = { kind: 'powerUps', wait: { kind: 'public' } } as const;
+  const runs: FlowState[] = [
+    { screen: 'starting', mode: 'practice', run: searching },
+    { screen: 'match', mode: 'practice', link: OK, run: searching },
+    { screen: 'end', mode: 'practice', result: 'lost', run: searching },
+  ];
+
+  test('an opponent found makes its sound, also when it goes straight to the Countdown', () => {
+    for (const run of runs) {
+      expect(played(at(run), at({ screen: 'waiting', kind: 'public', phase: 'connecting' }))).toEqual(['opponentFound']);
+      expect(played(at(run), at(countdown(5)))).toEqual(['opponentFound', 'countdownTick']);
+    }
+  });
+
+  test('going back to the search is silent', () => {
+    expect(played(at(runs[1]), at({ screen: 'waiting', kind: 'public', phase: 'searching' }))).toEqual([]);
+  });
+
+  test('a run with power-ups ends in the Win or the Lose ending', () => {
+    const over = (result: 'won' | 'lost'): FlowState => ({ screen: 'end', mode: 'practice', result, run: searching });
+    expect(played(at(runs[1]), at(over('won')))).toEqual(['winEnding']);
+    expect(played(at(runs[1]), at(over('lost')))).toEqual(['loseEnding']);
   });
 });
 

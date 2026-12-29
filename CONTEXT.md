@@ -54,7 +54,7 @@ How many word bullets the player can let through before losing; starts at 3.
 ### Power-ups
 
 **Power-up**:
-A one-use advantage in an online Match, won by typing a Glowing word and used with Tab. There are 13: light, medium or strong.
+A one-use advantage in an online Match or in Practice with power-ups, won by typing a Glowing word and used with Tab. There are 13: light, medium or strong.
 _Avoid_: Item, perk, ability, bonus
 
 **Glowing word**:
@@ -114,7 +114,7 @@ Power-up (strong): stops the Word bullets flying at the player for some seconds;
 _Avoid_: Ice, pause
 
 **Triple shot**:
-Power-up (strong): the player's next Shot flies as three Word bullets with the same word.
+Power-up (strong): the player's next Shot flies as three Word bullets with the same word. One of the three glows for the opponent.
 _Avoid_: Triple, volley
 
 **Giant word**:
@@ -136,8 +136,20 @@ One game between two players, from the end of the Countdown until it ends: one p
 _Avoid_: Duel, game, round
 
 **Practice**:
-Playing alone: Word bullets come from the game, there's no Attack word and no opponent.
+Playing without another person. There are two kinds: Classic and With power-ups. It can run while Matchmaking (or a Private match's wait) stays open; an opponent arriving ends it at once.
 _Avoid_: Single player, training, offline mode
+
+**Classic**:
+Practice alone: Word bullets come from the game and get harder until the Lives run out; there's no Attack word and no opponent.
+_Avoid_: Endless, solo, normal mode
+
+**With power-ups**:
+Practice by the rules of a Match, Power-ups included, against the Computer. It is won or lost, but is not a Match.
+_Avoid_: Bot match, versus AI
+
+**Computer**:
+The opponent in Practice with power-ups, played by the game; it begins at twice the player's average speed, and gets faster or slower with their wins and losses.
+_Avoid_: AI, CPU, machine
 
 **Public match**:
 A Match against a random opponent found by Matchmaking.

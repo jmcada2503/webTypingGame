@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { METRICS_QUERIES } from "../../lib/metrics-queries";
 import { MemoryDetailsStore, Metrics, type DetailsStore } from "./metrics";
 import { ApiError } from "./service";
 
@@ -116,12 +117,60 @@ describe("the power-ups of a Match", () => {
     await metrics.report(PID, { ...MATCH, pw: ids.length, pu: ids });
     expect(lines[0]).toMatchObject({ pu: ids });
   });
+});
 
-  it("Practice has none: the fields are dropped", async () => {
+describe("the kind of a Practice run", () => {
+  const VERSUS_COMPUTER = { ...PRACTICE, run: "powerUps", won: true, wq: true, pw: 2, pu: ["ink", "rocket"] };
+
+  it("with power-ups: whether the player beat the computer, had a search open, and the power-ups", async () => {
+    const { metrics, lines, store } = setup();
+    await metrics.report(PID, VERSUS_COMPUTER);
+    const expected = { t: "practice", run: "powerUps", won: 1, wq: 1, pw: 2, pu: ["ink", "rocket"] };
+    expect(lines[0]).toMatchObject(expected);
+    expect([...(store as MemoryDetailsStore).items.values()][0]).toMatchObject(expected);
+  });
+
+  it("Classic, or a run left before its end: nobody won, which is not a loss", async () => {
     const { metrics, lines } = setup();
-    await metrics.report(PID, { ...PRACTICE, pw: 1, pu: ["ink"] });
-    expect(lines[0]).not.toHaveProperty("pw");
-    expect(lines[0]).not.toHaveProperty("pu");
+    await metrics.report(PID, { ...PRACTICE, run: "classic", won: null, wq: false, pw: null, pu: null });
+    expect(lines[0]).toMatchObject({ run: "classic", won: null, wq: 0, pw: null, pu: null });
+  });
+
+  it("a record from a tab on the old build is still taken, the fields null", async () => {
+    const { metrics, lines } = setup();
+    await metrics.report(PID, PRACTICE);
+    expect(lines[0]).toMatchObject({ run: null, won: null, wq: null, pw: null, pu: null });
+  });
+
+  it.each([
+    ["an unknown kind", { run: "ranked" }],
+    ["a result that isn't yes or no", { won: "won" }],
+    ["a power-up that doesn't exist", { pu: ["banana"] }],
+    ["more than 40 power-ups used", { pu: Array(41).fill("ink") }],
+  ])("refuses %s", async (_, change) => {
+    const { metrics } = setup();
+    await expect(metrics.report(PID, { ...VERSUS_COMPUTER, ...change })).rejects.toBeInstanceOf(ApiError);
+  });
+});
+
+describe("the saved queries", () => {
+  const queries = Object.entries(METRICS_QUERIES);
+  const filterOf = (query: string) => query.split("\n")[0];
+
+  it("the ones about power-ups, Lives and endings read Matches only, never Practice", () => {
+    const aboutMatches = queries.filter(([, q]) => /\b(pu|pw|end|lives)\b/.test(q));
+    expect(aboutMatches.length).toBeGreaterThan(0);
+    for (const [, q] of aboutMatches) {
+      expect(filterOf(q)).toContain('t = "match"');
+      expect(filterOf(q)).not.toContain("practice");
+    }
+  });
+
+  it("one counts Practice by kind, and none of its columns hides a field of the record", () => {
+    const query = METRICS_QUERIES["Practice kinds per day"];
+    expect(filterOf(query)).toBe('filter t = "practice"');
+    const columns = [...query.matchAll(/ as (\w+)/g)].map((m) => m[1]);
+    for (const field of ["run", "won", "wq", "pw", "pu"]) expect(columns).not.toContain(field);
   });
 });
 

@@ -2,6 +2,18 @@ export type Language = 'en' | 'es';
 export type MatchKind = 'public' | 'private';
 /** A Match against the opponent, or Practice alone. */
 export type PlayMode = 'versus' | 'practice';
+/** Practice: `classic` = words keep coming, alone. `powerUps` = a full Match with power-ups against the computer. */
+export type PracticeKind = 'classic' | 'powerUps';
+/** A search or Invite that stays open while the player practises. */
+export interface OpenWait {
+  kind: MatchKind;
+  inviteLink?: string;
+}
+/** The Practice run on screen, and what the player is waiting for meanwhile (null: nothing). */
+export interface PracticeRun {
+  kind: PracticeKind;
+  wait: OpenWait | null;
+}
 
 /** Which screen the player is on, plus what that screen needs to show. */
 export type FlowState =
@@ -13,10 +25,11 @@ export type FlowState =
   /** The big Countdown: input frozen until it ends. */
   | { screen: 'countdown'; mode: PlayMode; secondsLeft: number }
   /** The screen-off / black / screen-on gap: the Match begins only when it ends. */
-  | { screen: 'starting'; mode: PlayMode }
-  | { screen: 'match'; mode: PlayMode; link: MatchLink }
-  /** Practice results. */
-  | { screen: 'end'; mode: 'practice'; result: 'practiceOver' }
+  | { screen: 'starting'; mode: PlayMode; run?: PracticeRun }
+  /** `run`: in Practice only, like on the screens before and after. */
+  | { screen: 'match'; mode: PlayMode; link: MatchLink; run?: PracticeRun }
+  /** Practice results: a Classic run is over, one with power-ups was won or lost. */
+  | { screen: 'end'; mode: 'practice'; result: 'practiceOver' | 'won' | 'lost'; run?: PracticeRun }
   /** After an online Match: how it ended and the state of the Rematch offer. */
   | { screen: 'end'; mode: 'versus'; result: 'won' | 'lost' | 'peace'; kind: MatchKind; rematch: RematchState }
   /** The opponent left during `during`; `youWin` only when it happened in the Match; `keptDropping`: too many signal losses. */
@@ -51,6 +64,12 @@ export type RematchState =
   | { status: 'notice'; notice: 'noAnswer' | 'tooLate' | 'declined'; noticeSecondsLeft: number; secondsLeft: number | null; closes: boolean }
   | { status: 'closed' }
   | { status: 'opponentLeft' };
+
+/** The Practice run of this state, if it is one. */
+export const runOf = (s: FlowState): PracticeRun | null => ((s.screen === 'starting' || s.screen === 'match' || s.screen === 'end') && s.mode === 'practice' ? (s.run ?? { kind: 'classic', wait: null }) : null);
+
+/** The search for an opponent that is open: on the waiting screen, or behind Practice. Null once one is found. */
+export const searchOf = (s: FlowState): OpenWait | null => (s.screen === 'waiting' ? (s.phase === 'searching' ? { kind: s.kind, inviteLink: s.inviteLink } : null) : (runOf(s)?.wait ?? null));
 
 /** What the player asked for (Enter, Q, menu choices...). The app turns keys into these calls. */
 export type MenuChoice = 'practice' | MatchKind;

@@ -3,11 +3,11 @@ import { ApiError } from "./service";
 /**
  * Collect-only metrics. The browser sends one record per thing that happened (`POST /api/report`):
  * - `match`: my side of an online Match, when it ends (every Rematch is its own Match).
- * - `practice`: one Practice run, when it ends.
+ * - `practice`: one Practice run (Classic, or With power-ups against the computer), when it ends.
  * - `p2p`: one connection attempt to an opponent, success or failure.
- * - `mm`: I gave up on Matchmaking (left the waiting screen before an opponent was found).
+ * - `mm`: I gave up on Matchmaking (stopped waiting, or practising meanwhile, before an opponent was found).
  * - `rematch`: how the Rematch offer after a Match was settled.
- * `match` and `practice` also carry the sound settings (mute, volumes, key clicks); `match` the power-ups I won and used.
+ * `match` and `practice` also carry the sound settings (mute, volumes, key clicks) and the power-ups I won and used.
  *
  * Every record becomes one JSON log line (queried with Logs Insights). `match` and `practice` also become a
  * `match_details` item: the player's history, kept until accounts exist. No IP or full user agent is stored:
@@ -124,7 +124,7 @@ const SOUND = {
   kc: nullable(bool),
 };
 
-/** Power-ups won (a count) and used (their ids, in order). Null from tabs on a build before power-ups. */
+/** Power-ups won (a count) and used (their ids, in order). Null in Classic Practice and from tabs on an older build. */
 const POWER_UPS = {
   pw: nullable(COUNT),
   pu: nullable(list(MAX_POWER_UPS, oneOf(...POWER_UP_IDS))),
@@ -160,7 +160,12 @@ const RECORDS = {
     ...CLIENT,
     ...TYPING,
     ...SOUND,
+    ...POWER_UPS,
     rid: ID,
+    /** The kind, whether I beat the computer (null: Classic, or left before the end), and whether a search was open. Null from tabs on an older build. */
+    run: nullable(oneOf("classic", "powerUps")),
+    won: nullable(bool),
+    wq: nullable(bool),
     active: SECONDS,
     calib: nullable(PACE),
     start: nullable(num(0, 3600)),
