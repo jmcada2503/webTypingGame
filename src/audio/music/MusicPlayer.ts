@@ -67,18 +67,21 @@ export class MusicPlayer {
     const echo = new Tone.FeedbackDelay({ delayTime: '8n.', feedback: 0.4, wet: 0.45 }).connect(bus);
     const riserFilter = new Tone.Filter(300, 'bandpass').connect(bus);
     const riserGain = new Tone.Gain(0).connect(riserFilter);
+    const newKick = () => new Tone.MembraneSynth({ pitchDecay: 0.03, octaves: 6, envelope: { attack: 0.001, decay: 0.25, sustain: 0 }, volume: -4 }).connect(g.kick);
     this.synths = {
       pad: new Tone.PolySynth(Tone.Synth, { oscillator: { type: 'triangle' }, envelope: { attack: 0.3, decay: 0.4, sustain: 0.6, release: 1.2 }, volume: -10 }).connect(g.pad),
       bass: new Tone.MonoSynth({ oscillator: { type: 'square' }, filter: { Q: 1, type: 'lowpass' }, filterEnvelope: { attack: 0.005, decay: 0.15, sustain: 0.3, baseFrequency: 200, octaves: 2.5 }, envelope: { attack: 0.005, decay: 0.1, sustain: 0.5, release: 0.1 }, volume: -8 }).connect(g.bass),
-      kick: new Tone.MembraneSynth({ pitchDecay: 0.03, octaves: 6, envelope: { attack: 0.001, decay: 0.25, sustain: 0 }, volume: -4 }).connect(g.kick),
+      kick: newKick(),
       snare: new Tone.NoiseSynth({ noise: { type: 'white' }, envelope: { attack: 0.001, decay: 0.12, sustain: 0 }, volume: -10 }).connect(g.snare),
       hats: new Tone.NoiseSynth({ noise: { type: 'white' }, envelope: { attack: 0.001, decay: 0.03, sustain: 0 }, volume: -16 }).connect(new Tone.Filter(7000, 'highpass').connect(g.hats)),
       arp: new Tone.Synth({ oscillator: { type: 'square' }, envelope: { attack: 0.002, decay: 0.08, sustain: 0.2, release: 0.05 }, volume: -16 }).connect(g.arp),
       lead: new Tone.Synth({ oscillator: { type: 'square' }, envelope: { attack: 0.01, decay: 0.15, sustain: 0.4, release: 0.15 }, volume: -14 }).connect(g.lead),
-      // Win fanfare: lead + a harmony voice, bass and a crash.
+      // Win fanfare: lead + a harmony voice, bass, a kick and a crash. All its own: its notes are booked ahead, and an
+      // instrument the loop also plays would then get an earlier note, which Tone.js refuses (or drops the booked one).
       fanfare: new Tone.Synth({ oscillator: { type: 'square' }, envelope: { attack: 0.002, decay: 0.1, sustain: 0.3, release: 0.3 }, volume: -10 }).connect(bus),
       fanfare2: new Tone.Synth({ oscillator: { type: 'square' }, envelope: { attack: 0.002, decay: 0.1, sustain: 0.35, release: 0.3 }, volume: -17 }).connect(bus),
       fanfareBass: new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.005, decay: 0.3, sustain: 0.6, release: 0.6 }, volume: -6 }).connect(bus),
+      fanfareKick: newKick(), // through the kick layer, fading out with the Match mix
       fanfarePad: new Tone.PolySynth(Tone.Synth, { oscillator: { type: 'triangle' }, envelope: { attack: 0.05, decay: 0.5, sustain: 0.5, release: 2.5 }, volume: -10 }).connect(bus),
       crash: new Tone.NoiseSynth({ noise: { type: 'white' }, envelope: { attack: 0.001, decay: 1.6, sustain: 0 }, volume: -20 }).connect(new Tone.Filter(5000, 'highpass').connect(bus)),
       // Peace: soft bell-like notes through an echo, the ship drifting away.
@@ -174,15 +177,15 @@ export class MusicPlayer {
 
   /** A short victory fanfare: pickup triplet, a held G, a turn, then a big C major landing with crash and bass. */
   private fanfare(at: number) {
-    const { fanfare, fanfare2, fanfareBass, fanfarePad, crash, kick } = this.synths;
+    const { fanfare, fanfare2, fanfareBass, fanfareKick, fanfarePad, crash } = this.synths;
     const lead: [string, number, number][] = [['G4', 0, 0.1], ['C5', 0.1, 0.1], ['E5', 0.2, 0.1], ['G5', 0.3, 0.32], ['E5', 0.68, 0.12], ['G5', 0.84, 0.12], ['C6', 1.0, 1.4]];
     const harm: [string, number, number][] = [['E4', 0.3, 0.32], ['C5', 0.68, 0.12], ['E5', 0.84, 0.12], ['G5', 1.0, 1.4]];
     lead.forEach(([n, t, d]) => fanfare.triggerAttackRelease(n, d, at + t));
     harm.forEach(([n, t, d]) => fanfare2.triggerAttackRelease(n, d, at + t));
     fanfareBass.triggerAttackRelease('G2', 0.6, at + 0.3);
     fanfareBass.triggerAttackRelease('C2', 1.6, at + 1.0);
-    kick.triggerAttackRelease('C1', '8n', at + 0.3); // through the kick layer, fading out with the Match mix
-    kick.triggerAttackRelease('C1', '8n', at + 1.0);
+    fanfareKick.triggerAttackRelease('C1', '8n', at + 0.3);
+    fanfareKick.triggerAttackRelease('C1', '8n', at + 1.0);
     crash.triggerAttackRelease(1.6, at + 1.0);
     fanfarePad.triggerAttackRelease(['C4', 'E4', 'G4', 'C5'], 2, at + 1.0);
   }
