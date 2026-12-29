@@ -21,7 +21,7 @@ export const RULES = {
     behind: { light: 10, medium: 40, strong: 50 },
   } as Record<Standing, Record<Strength, number>>,
   /** Share of the words flying at me that glow. */
-  glow: { ahead: 1 / 6, even: 1 / 6, behind: 1 / 4 } as Record<Standing, number>,
+  glow: { ahead: 1 / 5, even: 1 / 4, behind: 1 / 3 } as Record<Standing, number>,
   /** One of the first this many always glows. */
   glowWithin: 3,
   /** Same Lives: this much lower Pace (letters / s) counts as behind. */
