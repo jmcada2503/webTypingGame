@@ -1,16 +1,16 @@
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { GameSession, SessionStatus } from '../app/GameSession';
 import { FakeBackend } from '../flow/FakeNetwork';
 import { ScreenFlow } from '../flow/ScreenFlow';
 import { RESUME_SECONDS, type PlayMode } from '../flow/types';
 import type { TypingInput } from '../input/TypingInput';
 import type { TextGrid } from '../render/AsciiRenderer';
-import type { GameView } from '../view/GameView';
+import type { GameView, PowerUpDraw } from '../view/GameView';
 import { NOT_IDLE, type GameViewState, type ViewEvent } from '../view/GameViewState';
 import { endingFrame, type EndingFrame } from './endings';
 import type { Screen, ScreenSet } from './Screen';
 import type { LinkFx } from './linkFx';
-import { ScreenHost } from './ScreenHost';
+import { ScreenHost, type CreateLayer, type MatchLayer, type MatchPhase } from './ScreenHost';
 
 class FakeView implements GameView {
   canvas = {} as HTMLCanvasElement;
@@ -26,6 +26,7 @@ class FakeView implements GameView {
   setOverlay(draw: ((text: TextGrid, dt: number) => void) | null) {
     this.overlayDraw = draw;
   }
+  setPowerUpLayer(_draw: PowerUpDraw | null) {}
   linkFx: LinkFx | null = null;
   setLinkFx(fx: LinkFx | null) {
     this.linkFx = fx;
@@ -52,6 +53,10 @@ class FakeMatch implements GameSession {
   constructor(readonly mode: PlayMode) {}
   hold(held: boolean) {
     this.held = held;
+  }
+  used = 0;
+  usePowerUp() {
+    this.used++;
   }
   start() {
     this.started = true;
@@ -90,7 +95,7 @@ class FakeInput implements TypingInput {
   dispose() {}
 }
 
-const blankScreen: Screen = { draw() {} };
+const blankScreen = { draw() {}, onKey() {} } satisfies Screen;
 const screens = (): ScreenSet => ({ menu: blankScreen, howto: blankScreen, waiting: blankScreen, countdown: blankScreen, match: blankScreen, end: blankScreen, opponentLeft: blankScreen, error: blankScreen });
 
 /** Stands in for the match sounds: writes down what the host hands it. */
@@ -99,7 +104,7 @@ const fakeSounds = () => {
   return { log, sink: { events: (e: readonly ViewEvent[]) => log.events.push(...e), frame: () => void log.frames++ } };
 };
 
-const setup = (sounds?: ReturnType<typeof fakeSounds>['sink']) => {
+const setup = (sounds?: ReturnType<typeof fakeSounds>['sink'], createLayer?: CreateLayer) => {
   const backend = new FakeBackend();
   const endpoint = backend.connect();
   const flow = new ScreenFlow(endpoint);
@@ -109,7 +114,7 @@ const setup = (sounds?: ReturnType<typeof fakeSounds>['sink']) => {
     const m = new FakeMatch(mode);
     made.push(m);
     return m;
-  }, sounds);
+  }, sounds, createLayer);
   const input = new FakeInput();
   host.attachInput(input);
   /** Advance the app in small frames. */
@@ -124,6 +129,20 @@ const setup = (sounds?: ReturnType<typeof fakeSounds>['sink']) => {
 const intoPracticeMatch = (ctx: ReturnType<typeof setup>) => {
   ctx.flow.choose('practice');
   ctx.run(1.8 + 0.3);
+};
+
+/** An online Match just begun: out of the menu, found, counted down. */
+const intoOnlineMatch = (...args: Parameters<typeof setup>) => {
+  const ctx = setup(...args);
+  const otherEndpoint = ctx.backend.connect();
+  const other = new ScreenFlow(otherEndpoint);
+  other.choose('public');
+  other.confirm();
+  ctx.flow.choose('public');
+  ctx.flow.confirm();
+  ctx.run(5 + 1.8 + 0.3);
+  expect(ctx.made[0].mode).toBe('versus');
+  return { ...ctx, otherEndpoint };
 };
 
 describe('The Match screen', () => {
@@ -258,18 +277,6 @@ describe('Input and the GO flash', () => {
 
 describe('Online endings', () => {
   /** An online Match that is running (the opponent is the fake backend's other player). */
-  const intoOnlineMatch = () => {
-    const ctx = setup();
-    const otherEndpoint = ctx.backend.connect();
-    const other = new ScreenFlow(otherEndpoint);
-    other.choose('public');
-    other.confirm();
-    ctx.flow.choose('public');
-    ctx.flow.confirm();
-    ctx.run(5 + 1.8 + 0.3);
-    expect(ctx.made[0].mode).toBe('versus');
-    return { ...ctx, otherEndpoint };
-  };
   const sceneIsShown = (ctx: ReturnType<typeof setup>) => ctx.view.screenDraw === null;
 
   test('a Win keeps the Match scene for 1.6 s with the ending applied, then changes to the end screen', () => {
@@ -419,19 +426,6 @@ describe('Online endings', () => {
 });
 
 describe("While the opponent's signal is lost", () => {
-  const intoOnlineMatch = () => {
-    const ctx = setup();
-    const otherEndpoint = ctx.backend.connect();
-    const other = new ScreenFlow(otherEndpoint);
-    other.choose('public');
-    other.confirm();
-    ctx.flow.choose('public');
-    ctx.flow.confirm();
-    ctx.run(5 + 1.8 + 0.3);
-    expect(ctx.made[0].mode).toBe('versus');
-    return { ...ctx, otherEndpoint };
-  };
-
   test('the Match is held and typing is off, from the drop until the resume countdown is over', () => {
     const ctx = intoOnlineMatch();
     expect(ctx.made[0].held).toBe(false);
@@ -517,5 +511,149 @@ describe('Match sounds', () => {
     intoPracticeMatch(ctx);
     ctx.made[0].next = [{ type: 'lifeLost' }];
     expect(() => ctx.run(0.05)).not.toThrow();
+  });
+
+  test('online, words landing together sound once, and the hit that ends the Match is no alarm', () => {
+    const { log, sink } = fakeSounds();
+    const ctx = intoOnlineMatch(sink);
+    ctx.made[0].next = [{ type: 'wordBulletArrived', id: 'a' }, { type: 'lifeLost' }, { type: 'wordBulletArrived', id: 'b' }, { type: 'lifeLost' }, { type: 'lastLife' }];
+    ctx.made[0].update = function () {
+      this.status = 'lost'; // it ends in this very frame
+      return this.next;
+    };
+    log.events = [];
+    ctx.run(0.05);
+    expect(log.events.map((e) => e.type)).toEqual(['wordBulletArrived', 'lifeLost']);
+  });
+});
+
+describe('The power-ups of a Match', () => {
+  /** A layer that writes down every frame it gets: how far time moved, and whether the Match was over. */
+  const fakeLayer = () => {
+    const log = { frames: [] as { dt: number; phase: MatchPhase }[], disposed: 0, made: [] as GameSession[] };
+    const layer: MatchLayer = {
+      update: (state, dt, phase) => (log.frames.push({ dt, phase }), { ...state, attackWord: '####' }),
+      dispose: () => void log.disposed++,
+    };
+    const create = (match: GameSession) => ((match as FakeMatch).mode === 'versus' ? (log.made.push(match), layer) : null);
+    return { log, create };
+  };
+  const online = () => {
+    const { log, create } = fakeLayer();
+    return { log, ...intoOnlineMatch(undefined, create) };
+  };
+
+  test('they come with the Match and dress what the view gets, every frame', () => {
+    const ctx = online();
+    expect(ctx.log.made).toEqual([ctx.made[0]]);
+    ctx.log.frames = [];
+    ctx.run(0.2);
+    expect(ctx.log.frames).toEqual(Array(4).fill({ dt: 0.05, phase: 'playing' }));
+    expect(ctx.host.state().attackWord).toBe('####');
+  });
+
+  test('Practice has none', () => {
+    const { log, create } = fakeLayer();
+    const ctx = setup(undefined, create);
+    intoPracticeMatch(ctx);
+    ctx.run(0.2);
+    expect(log.frames).toEqual([]);
+    expect(ctx.host.state().attackWord).toBe('rocket');
+  });
+
+  test("time stands still for them while the opponent's signal is lost and during the resume countdown", () => {
+    const ctx = online();
+    ctx.backend.drop(ctx.otherEndpoint);
+    ctx.log.frames = [];
+    ctx.run(1);
+    ctx.backend.reconnect(ctx.otherEndpoint);
+    ctx.run(1);
+    expect(ctx.log.frames).toHaveLength(40);
+    expect(ctx.log.frames.every((f) => f.dt === 0 && f.phase === 'held')).toBe(true);
+    ctx.run(RESUME_SECONDS);
+    expect(ctx.log.frames.at(-1)).toEqual({ dt: 0.05, phase: 'playing' });
+  });
+
+  test('they stay for the ending and go with the Match screen', () => {
+    const ctx = online();
+    ctx.made[0].status = 'lost';
+    ctx.log.frames = [];
+    ctx.run(5);
+    expect(ctx.log.frames.at(-1)).toEqual({ dt: 0.05, phase: 'over' });
+    expect(ctx.log.disposed).toBe(0);
+    ctx.run(1.5);
+    expect(ctx.log.disposed).toBe(1);
+    const frames = ctx.log.frames.length;
+    ctx.run(1);
+    expect(ctx.log.frames).toHaveLength(frames);
+  });
+
+  test('an opponent who leaves stops them, and they go with the screen', () => {
+    const ctx = online();
+    ctx.log.frames = [];
+    ctx.otherEndpoint.leave();
+    ctx.run(0.1);
+    expect(ctx.log.frames.at(-1)).toEqual({ dt: 0, phase: 'over' });
+    ctx.run(1);
+    expect(ctx.log.disposed).toBe(1);
+  });
+});
+
+describe('Tab', () => {
+  afterEach(() => void vi.unstubAllGlobals());
+
+  /** The host listening to a keyboard; `tab` says whether the browser would still have moved its focus. */
+  const withKeyboard = <T extends ReturnType<typeof setup>>(make: () => T) => {
+    const keyboard = new EventTarget();
+    vi.stubGlobal('window', keyboard);
+    const ctx = make();
+    ctx.host.start();
+    const tab = (more: Partial<KeyboardEvent> = {}) => {
+      const e = Object.assign(new Event('keydown', { cancelable: true }), { key: 'Tab', ...more });
+      keyboard.dispatchEvent(e);
+      return { movesFocus: !e.defaultPrevented };
+    };
+    return { ...ctx, tab };
+  };
+
+  test('in a Match each press uses one power-up, holding it down does not repeat, and the focus never moves', () => {
+    const ctx = withKeyboard(() => intoOnlineMatch());
+    expect(ctx.tab()).toEqual({ movesFocus: false });
+    expect(ctx.tab({ repeat: true })).toEqual({ movesFocus: false });
+    expect(ctx.made[0].used).toBe(1);
+    ctx.tab();
+    expect(ctx.made[0].used).toBe(2);
+  });
+
+  test("it uses nothing while the opponent's signal is lost, until the Match resumes", () => {
+    const ctx = withKeyboard(() => intoOnlineMatch());
+    ctx.backend.drop(ctx.otherEndpoint);
+    ctx.run(0.1);
+    expect(ctx.tab()).toEqual({ movesFocus: false });
+    ctx.backend.reconnect(ctx.otherEndpoint);
+    ctx.run(1);
+    ctx.tab();
+    expect(ctx.made[0].used).toBe(0);
+    ctx.run(RESUME_SECONDS);
+    ctx.tab();
+    expect(ctx.made[0].used).toBe(1);
+  });
+
+  test('it uses nothing during the ending, nor on the end screen', () => {
+    const ctx = withKeyboard(() => intoOnlineMatch());
+    ctx.made[0].status = 'lost';
+    ctx.run(0.1);
+    expect(ctx.tab()).toEqual({ movesFocus: false });
+    ctx.run(8);
+    ctx.tab();
+    expect(ctx.made[0].used).toBe(0);
+  });
+
+  test('on the other screens it still goes to the screen (the menu changes language)', () => {
+    const ctx = withKeyboard(() => setup());
+    const onKey = vi.spyOn(blankScreen, 'onKey');
+    ctx.tab();
+    expect(onKey).toHaveBeenCalledOnce();
+    onKey.mockRestore();
   });
 });

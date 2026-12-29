@@ -28,7 +28,7 @@ The draw.io source is embedded below — paste it into draw.io ([app.diagrams.ne
         <mxCell id="stun" value="STUN servers (free, no account)&#10;stun.cloudflare.com&#160;&#160;+&#160;&#160;stun.l.google.com" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=11;" vertex="1" parent="1">
           <mxGeometry x="30" y="30" width="340" height="60" as="geometry" />
         </mxCell>
-        <mxCell id="bA" value="&lt;b&gt;Browser A&lt;/b&gt;&#10;(TypeScript + Vite, ASCII/CRT render)&#10;&#10;&#8226; Screens: menu, how-to, waiting, countdown, match, end&#10;&#8226; Match rules engine (local, authoritative on own defense)&#10;&#8226; Seeded attack-word picker + verifier&#10;&#8226; P2P transport (WebRTC DataChannel)&#10;&#8226; Signaling client (HTTP poll)&#10;&#8226; Practice: runs fully in-browser" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=8;spacingTop=6;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=10;" vertex="1" parent="1">
+        <mxCell id="bA" value="&lt;b&gt;Browser A&lt;/b&gt;&#10;(TypeScript + Vite, ASCII/CRT render)&#10;&#10;&#8226; Screens: menu, how-to, waiting, countdown, match, end&#10;&#8226; Match rules engine + power-ups (local, authoritative on own side)&#10;&#8226; Seeded attack-word picker + verifier&#10;&#8226; P2P transport (WebRTC DataChannel)&#10;&#8226; Signaling client (HTTP poll)&#10;&#8226; Practice: runs fully in-browser" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=8;spacingTop=6;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=10;" vertex="1" parent="1">
           <mxGeometry x="55" y="165" width="290" height="230" as="geometry" />
         </mxCell>
         <mxCell id="bB" value="&lt;b&gt;Browser B&lt;/b&gt;&#10;(opponent — same client)&#10;&#10;&#8226; Independent attack-word seed&#10;&#8226; Verifies A&apos;s words + fire times&#10;&#8226; Judges its own defense" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=8;spacingTop=6;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=10;" vertex="1" parent="1">
@@ -64,7 +64,7 @@ The draw.io source is embedded below — paste it into draw.io ([app.diagrams.ne
         <mxCell id="ssm" value="&lt;b&gt;SSM Parameter&lt;/b&gt;&#10;monthly limit ($)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=10;" vertex="1" parent="1">
           <mxGeometry x="1060" y="660" width="200" height="60" as="geometry" />
         </mxCell>
-        <mxCell id="e_p2p" value="WebRTC DataChannel &#8212; DIRECT P2P&#10;reliable+ordered; events (Shot / defend / Life / seq+ack heartbeat)" style="endArrow=classic;startArrow=classic;html=1;strokeColor=#b85450;strokeWidth=3;fontColor=#b85450;fontSize=10;fontStyle=1;" edge="1" parent="1" source="bA" target="bB">
+        <mxCell id="e_p2p" value="WebRTC DataChannel &#8212; DIRECT P2P&#10;reliable+ordered; events (Shot / defend / Life / power-up / seq+ack heartbeat)" style="endArrow=classic;startArrow=classic;html=1;strokeColor=#b85450;strokeWidth=3;fontColor=#b85450;fontSize=10;fontStyle=1;" edge="1" parent="1" source="bA" target="bB">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="e_sA" value="ICE" style="endArrow=classic;html=1;dashed=1;strokeColor=#9673a6;fontSize=9;" edge="1" parent="1" source="bA" target="stun">
@@ -118,8 +118,9 @@ The draw.io source is embedded below — paste it into draw.io ([app.diagrams.ne
 ## Components
 
 **Client (browser).** TypeScript + Vite, ASCII/CRT render layer. Holds all screens, the Match rules
-engine (authoritative on its own defense), the seeded attack-word picker + verifier, the P2P transport,
-and the HTTP signaling client. Practice runs fully in-browser with no backend.
+engine (authoritative on its own side: Lives, the words flying at it, the power-ups it holds;
+[power-ups.md](power-ups.md)), the seeded attack-word picker + verifier, the P2P transport,
+and the HTTP signaling client. Practice runs fully in-browser with no backend and no power-ups.
 
 **Edge — CloudFront.** One distribution, two origins: S3 (static site, `/status.json`, word lists)
 and the `api` Lambda Function URL via Origin Access Control. `/api/*` is same-origin (no CORS). POST to
@@ -166,7 +167,8 @@ for 10 s is gone (polls write liveness at most every 4 s). Errors are `{error}` 
 TTL is cleanup only (deletes can lag ~48 h); liveness is checked in code via `lastSeen`/`*Seen`.
 
 **Metrics** (`infra/lambda/api/metrics.ts`, client `src/metrics/`). The browser sends `POST report` with one
-record: `match` (my side of a Match, every Rematch its own, incl. the attack list), `practice`, `p2p` (every
+record: `match` (my side of a Match, every Rematch its own, incl. the attack list and the power-ups: `pw` how many
+I won, `pu` the ones I used, in order; both null from a tab on a build before power-ups), `practice`, `p2p` (every
 connection attempt: ICE timeline, path type, time to connect, failure, candidates each side offered), `mm`
 (Matchmaking given up, with the wait) and `rematch` (how the offer was settled). `MetricsTracker` derives them
 from `ScreenFlow.onChange` (every state, also in background tabs); a tab closing mid-Match reports `quit` via a
@@ -175,7 +177,8 @@ from `ScreenFlow.onChange` (every state, also in background tabs); a tab closing
 `match`/`practice` to `match_details`, and emits one pure-JSON stdout line per record (no `console.log` prefix,
 so Logs Insights sees the fields; booleans as 0/1, `fail: "none"` on success; the attack list stays out of the
 log). Retention 180 days. Saved queries (`infra/lib/metrics-queries.ts`, folder `typing-game/`) include
-**P2P failure rate by browser/country** (the TURN / WebSocket-fallback decision). Kill switch:
+**P2P failure rate by browser/country** (the TURN / WebSocket-fallback decision), **Power-ups used and how often
+their user won**, and **How close Matches are per day** (the winner's Lives left). Kill switch:
 `METRICS_SAMPLE_RATE` in `infra/lib/backend-stack.ts` (0 = off; below 1, lines carry weight `w`). Faked stats
 are possible (collect-only).
 
@@ -211,7 +214,8 @@ offer/answer exchanged through the `M#` item, polled 0.5–1 s. On `connected`, 
 clock; guest converts via a ping-pong clock offset so both Countdowns end together. ~3–5 s total.
 Client: `src/net/OnlineNetwork.ts` (the `FlowNetwork` the screens use) polls ~2 s while waiting and 0.7 s
 during the handshake, and the guest refuses a host whose `listVersion` (word-list hash + `ATTACK_PICKER_VERSION`)
-differs from its own. Match *k* on one connection (0, then each Rematch) starts its Attack-word indices at
+differs from its own, so both sides always run the same power-up rules too.
+Match *k* on one connection (0, then each Rematch) starts its Attack-word indices at
 `k × REMATCH_INDEX_STRIDE`, so both sides agree without sending indices. The word lists ship inside the code
 bundle (they change only with a deploy); the build writes `/version.json` (each language's `listVersion`, served
 no-cache) and the client fetches it right before every queue or link join, reloading onto the new build if it is
@@ -223,6 +227,8 @@ with seq+id (ignore dupes); a 2 s heartbeat carries a cumulative ack, and 4 s of
 Attack words come from each player's seed; a Shot carries `{i, t_i, word}` and the opponent recomputes the
 word (mismatch → ignore + log `invalid_attack`) and compares `t_i` with the previous Shot's arrival time (only logged, as
 `near_miss`: a hidden tab stops its Match clock). Match events that arrive before my Match starts wait for it.
+Power-ups travel on the same channel: every use, and what became of each word, is told to the other browser, and each
+browser decides only what happens to its own side ([power-ups.md](power-ups.md#how-the-two-browsers-agree)).
 Rematch reuses the open channel and the same seeds (`i` continues) — it works even while the backend rests.
 
 **Report.** At Match end each client fires `POST report` (fire-and-forget; dropped if resting).

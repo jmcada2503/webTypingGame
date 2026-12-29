@@ -10,6 +10,8 @@ The rules of one **Match** (or of **Practice**) as plain TypeScript: no DOM, no 
 | `attackWords.ts` | The seeded Attack-word picker: `pick`, `createAttackWordSource`, the difficulty curve. |
 | `ShotVerifier.ts` | Checks the opponent's Shots against their seed. |
 
+Online Matches also have power-ups, which bend several of the rules below. Their rules live in `src/powerups/` and are described in [power-ups.md](power-ups.md); Practice has none.
+
 ## Using it
 
 ```ts
@@ -29,15 +31,17 @@ session.start();
 
 Engine methods: `typed(word)` (the Typed word changed, which counts as activity), `submit(word)` (Space or Enter), `receive(netEvent)`, `drainOutgoing()`, `spawnBullet(word)` (Practice), `update(dt)` → `ViewEvent[]`, `state()` → `GameViewState`, `stats()`, and `status` (`running | won | lost | peace`). `MatchSession` calls these from `TypingInput.onChange` / `onSubmit`; the engine never sees raw keys. After the Match ends it ignores input, events and time, and the session disables the input.
 
+**Power-ups on the session:** `MatchSession.arena` is the `Arena` with both sides (`null` in Practice). `usePowerUp()` is Tab. `takeArenaEvents()` and `takeSounds()` return this frame's events and sounds, in order and each once, for the drawing side.
+
 **Attack words:** `wordAt(i, t)` returns the `i`-th word, picked at Match time `t` (the moment the previous Attack word was fired; `0` for the first). The real source is the seeded picker (below); tests use a fake.
 
 ## Rules
 
-- **Lives:** 3. A Word bullet that reaches the Cockpit costs one (`wordBulletArrived` + `lifeLost`); at 0 the Match is **lost**.
-- **Defending comes first:** a submitted word that equals a Word bullet destroys it (the one closest to the Cockpit if several); only otherwise, if it equals the Attack word, it fires a **Shot**. Matching is `matchPrefix`'s rule: case-insensitive, NFC, exact letters (`ñ ≠ n`, `á ≠ a`).
+- **Lives:** 3. A Word bullet that reaches the Cockpit costs one (`wordBulletArrived` + `lifeLost`); at 0 the Match is **lost**. With power-ups, a Giant word costs two, a Shield stops one word, and an Extra Life gives one back.
+- **Defending comes first:** a submitted word that equals a Word bullet destroys it (the one closest to the Cockpit if several); only otherwise, if it equals the Attack word, it fires a **Shot**. Matching is `matchPrefix`'s rule: case-insensitive, NFC, exact letters (`ñ ≠ n`, `á ≠ a`). A word in a Shell has to be typed twice.
 - **Shots:** firing sends `shot {i, t, word}` to the opponent, where it becomes a Word bullet; the next Attack word is picked immediately. A Shot waits on the Radar until the opponent answers.
-- **Damage:** each of my Shots that hits adds **40%** Enemy ship damage, capped at **100%** (so the second hit crosses 75%). The opponent's report of 0 Lives wins the Match.
-- **Hold:** `hold(true)` freezes the engine while the opponent's signal is lost or the resume countdown runs: time, Word bullets, Idle, Peace and presence reports all stand still; `hold(false)` goes on from there. The host drives it from the flow's `link`.
+- **Damage:** each Life the opponent has lost is **40%** Enemy ship damage, capped at **100%** (so the second one crosses 75%). An Extra Life repairs it. The opponent's report of 0 Lives wins the Match.
+- **Hold:** `hold(true)` freezes the engine while the opponent's signal is lost or the resume countdown runs: time, Word bullets, power-ups, Idle, Peace and presence reports all stand still; `hold(false)` goes on from there. The host drives it from the flow's `link`.
 - **Idle:** Idle means no typing. After **5 s** the engine emits one `idleNudge` (re-armed by typing). If **both** players are Idle for over **10 s** the Match ends in **Peace** (`peace` event; nobody wins). `state().idle` gives the view a continuous picture: `nudging` (the player has been Idle for 5 s, until they type), `opponentIdle` (their last report plus the time since says 5 s or more), and `peaceIn` (seconds to Peace while both are Idle: it waits for whoever has been Idle for less time; `null` otherwise). All false in Practice and after the Match ends. The Cockpit draws the nudge (marker, hint, underline; faster with a steady white `PEACE IN n` label when the opponent is Idle too) from it, timings in `src/view/cockpit/attackNudge.ts`.
 - **Pace:** letters of correct words (Word bullets destroyed plus Attack words fired) per second over the last 10 s, eased over 1 s. The opponent's Pace is whatever they last reported.
 - **Practice:** no Attack word, nothing is sent to a network, no Peace; the game calls `spawnBullet(word, flightSeconds?)` (the optional flight time lets later words fly faster). It ends when Lives reach 0. `src/practice/` drives it, see Practice below.
@@ -45,7 +49,7 @@ Engine methods: `typed(word)` (the Typed word changed, which counts as activity)
 
 ## Network events (`NetEvent`)
 
-The only thing crossing the wire. Each engine produces them with `drainOutgoing()` and consumes the other's with `receive()`.
+The only thing crossing the wire. Each engine produces them with `drainOutgoing()` and consumes the other's with `receive()`. Power-ups add messages of their own: see [power-ups.md](power-ups.md#how-the-two-browsers-agree).
 
 | Event | Meaning |
 |---|---|
@@ -74,7 +78,7 @@ At pairing the server issues each player a 32-bit seed; both players know both s
 - **Rematch:** the same seed keeps being used; the next Match starts at `startIndex` = the next unused `i`, with `t` back at 0. No API call.
 - **Verifying:** `new ShotVerifier({ seed: opponentSeed, list, startIndex, oneWayLatency, report })`, then pass `verify(shot, matchTime).ok` to the engine as `verifyShot`. A Shot is accepted when it is the next index (a cheater can't skip ahead to easy words), its `t` is exactly 0 for the first Shot and doesn't go backwards after that, and the word is what the seed picks. Otherwise the engine ignores it (no Word bullet) and the verifier reports `invalid_attack` with a reason (`bad_index`, `bad_time`, `non_monotonic`, `bad_word`, `malformed`). `t` should also be close to (previous Shot's arrival time - one-way latency); accepted Shots more than 0.5 s off (half the 1 s tolerance), however far, are reported as `near_miss`. A repeat of an accepted Shot is ignored quietly.
 - **Only accepted Shots advance the sequence.** That stops a modified client skipping a hard word by sending a bad Shot, but an honest Shot that is rejected or lost also blocks that player's later Shots. So the clocks being apart is never a reason to reject, and Shots that arrive before my Match starts wait for it (`PeerLink.toMatchTransport`). The price: a modified client can understate `t` to stay on the easier early words.
-- **Both sides must agree** on the picker, the curve and the word list. `ATTACK_PICKER_VERSION` (bump it on any change to `attackWords.ts`) and the word list's `listVersion` should be compared in the handshake. A test pins exact words for fixed inputs so a change can't slip by.
+- **Both sides must agree** on the picker, the curve and the word list. `ATTACK_PICKER_VERSION` (bump it on any change to `attackWords.ts`, or to the power-ups' rules or messages) and the word list's `listVersion` should be compared in the handshake. A test pins exact words for fixed inputs so a change can't slip by.
 - **The Match clock:** the Countdown's `startAt` syncs both engines, but they don't have to stay in step. Time only moves with drawn frames (and `dt` is clamped in the app shell), so a hidden or throttled tab falls behind the opponent's clock, in the Countdown too.
 
 ## Not in the engine

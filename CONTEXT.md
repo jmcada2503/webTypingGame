@@ -51,6 +51,84 @@ _Avoid_: Speed, WPM, typing rate
 **Lives**:
 How many word bullets the player can let through before losing; starts at 3.
 
+### Power-ups
+
+**Power-up**:
+A one-use advantage in an online Match, won by typing a Glowing word and used with Tab. There are 13: light, medium or strong.
+_Avoid_: Item, perk, ability, bonus
+
+**Glowing word**:
+A Word bullet that glows; typing it before it lands destroys it and wins a Power-up.
+_Avoid_: Golden word, special word, bonus word
+
+**Held power-up**:
+A Power-up the player has won and not used yet, shown as an icon. A player holds up to two; Tab uses the oldest, and one won while holding two is dropped.
+_Avoid_: Slot, inventory, stored power-up
+
+**Loaded**:
+A Power-up that was used and is waiting on the Attack word: it goes out with the next Shot. Rocket, Shell and Triple shot do this, one at a time.
+_Avoid_: Armed, charged, active
+
+**Standing**:
+How a player is doing against the opponent right now: ahead, even or behind. Lives decide; with the same Lives, a clearly lower Pace is behind. It sets how often words glow and which Power-ups are likely.
+_Avoid_: Rank, position, score
+
+**Rescue**:
+Winning a Power-up while behind and with several more Word bullets still flying: it is most likely a Big Bang or a Freeze, and goes first in line.
+_Avoid_: Comeback, catch-up, rubber band
+
+**Rocket**:
+Power-up (light): the player's next Shot flies faster.
+_Avoid_: Turbo shot
+
+**Scramble**:
+Power-up (light): shuffles the letters of the Word bullets flying at the opponent, who types them as shown.
+_Avoid_: Scramble bomb, shuffle
+
+**Screen flip**:
+Power-up (light): turns the opponent's view upside down for some seconds.
+_Avoid_: Rotation, mirror
+
+**Ink**:
+Power-up (medium): covers the opponent's view of their Word bullets for some seconds.
+_Avoid_: Splat, blot
+
+**Hack**:
+Power-up (medium): hides the opponent's Attack word for some seconds.
+_Avoid_: Jam, glitch
+
+**Shell**:
+Power-up (medium): the player's next Shot must be typed twice.
+_Avoid_: Armor, banana peel
+
+**Shield**:
+Power-up (medium): stops the next Word bullet that reaches the player, so it costs no Life.
+_Avoid_: Bubble, bounce
+
+**Return**:
+Power-up (medium): sends the nearest Word bullet back to the opponent.
+_Avoid_: Reflect, bounce
+
+**Freeze**:
+Power-up (strong): stops the Word bullets flying at the player for some seconds; they can still be typed.
+_Avoid_: Ice, pause
+
+**Triple shot**:
+Power-up (strong): the player's next Shot flies as three Word bullets with the same word.
+_Avoid_: Triple, volley
+
+**Giant word**:
+Power-up (strong): sends one long, slow Word bullet that costs two Lives if it lands.
+_Avoid_: Meteor, boss word
+
+**Big Bang**:
+Power-up (strong): sends the three nearest Word bullets back to the opponent and destroys the rest.
+_Avoid_: Comeback rocket, shockwave
+
+**Extra Life**:
+Power-up (strong): gives one Life back. Won only on the last Life, once per player per Match.
+_Avoid_: Repair, heal
+
 ### Matches
 
 **Match**:

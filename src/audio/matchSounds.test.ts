@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { KeyPress } from '../match/types';
 import { NOT_IDLE, type GameViewState, type ViewEvent } from '../view/GameViewState';
-import { MatchSounds } from './matchSounds';
+import { MatchSounds, heardOnce } from './matchSounds';
 import { SOUNDS } from './sounds';
 
 /** A MatchSounds that writes down what it was asked to play. */
@@ -88,6 +88,19 @@ describe('PEACE IN ticks', () => {
     sounds.frame(state(null)); // someone typed
     sounds.frame(state(2.5));
     expect(played).toEqual(['peaceTick', 'peaceTick']);
+  });
+});
+
+describe('an online Match, where several words can land at once', () => {
+  test('each kind of event is heard once per frame, in order', () => {
+    const events: ViewEvent[] = [{ type: 'shotHit', id: 'a' }, { type: 'enemyFired', id: 'b' }, { type: 'shotHit', id: 'c' }, { type: 'shotHit', id: 'd' }];
+    expect(heardOnce(events, false)).toEqual([{ type: 'shotHit', id: 'a' }, { type: 'enemyFired', id: 'b' }]);
+  });
+
+  test('the last-Life alarm is heard, but not on the hit that ends the Match', () => {
+    const events: ViewEvent[] = [{ type: 'lifeLost' }, { type: 'lastLife' }];
+    expect(heardOnce(events, false)).toEqual(events);
+    expect(heardOnce(events, true)).toEqual([{ type: 'lifeLost' }]);
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { jsonLd, languageFromPath, pageMeta, sitemapXml } from './pages';
+import { PAGE_TEXT, jsonLd, languageFromPath, pageMeta, sitemapXml } from './pages';
 
 describe('the language a page address stands for', () => {
   test('/es/ is the Spanish page', () => {
@@ -52,6 +52,14 @@ describe('what each page tells search engines and link previews', () => {
       expect(d.length).toBeGreaterThan(70);
       expect(d.length).toBeLessThanOrEqual(160);
     }
+  });
+});
+
+describe('the crawlable text', () => {
+  test('says how power-ups work, once, in the page language', () => {
+    const about = (lang: 'en' | 'es', word: string) => PAGE_TEXT[lang].howTo.filter((line) => line.toLowerCase().includes(word));
+    expect(about('en', 'power-up')).toEqual([expect.stringContaining('Tab')]);
+    expect(about('es', 'potenciador')).toEqual([expect.stringContaining('Tab')]);
   });
 });
 

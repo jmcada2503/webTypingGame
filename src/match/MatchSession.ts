@@ -11,6 +11,8 @@ import type { MatchTransport } from './types';
  */
 export class MatchSession implements GameSession {
   private started = false;
+  /** Emptying the input ourselves: not the player typing. */
+  private clearing = false;
   private input?: TypingInput;
   private unsubs: (() => void)[] = [];
 
@@ -35,6 +37,28 @@ export class MatchSession implements GameSession {
     return this.engine.details();
   }
 
+  /** Both sides of the Match, for drawing the power-ups; null when it has none (Practice). */
+  get arena() {
+    return this.engine.arena;
+  }
+
+  /** What happened in the arena since the last call, oldest first. */
+  takeArenaEvents() {
+    return this.engine.takeArenaEvents();
+  }
+
+  /** The power-up sounds asked for since the last call. */
+  takeSounds() {
+    return this.engine.takeSounds();
+  }
+
+  /** Tab: use the next power-up held. Nothing happens before the start, while held, or after the end. */
+  usePowerUp() {
+    if (!this.started) return;
+    this.engine.usePowerUp();
+    this.syncInput();
+  }
+
   /** Hold or release the Match (the opponent's signal is lost or just back). */
   hold(held: boolean) {
     this.engine.hold(held);
@@ -53,7 +77,7 @@ export class MatchSession implements GameSession {
   attachInput(input: TypingInput) {
     this.input = input;
     this.unsubs.push(
-      input.onChange((word) => this.engine.typed(word)),
+      input.onChange((word) => this.clearing || this.engine.typed(word)),
       input.onSubmit((word) => this.engine.submit(word)),
     );
   }
@@ -67,7 +91,17 @@ export class MatchSession implements GameSession {
     const events = this.engine.update(dt);
     for (const event of this.engine.drainOutgoing()) this.transport?.send(event);
     if (this.engine.status !== 'running') this.input?.setEnabled(false); // the Match is over: stop taking input
+    else this.syncInput();
     return events;
+  }
+
+  /** A power-up cleared what the player was typing (the word changed or is gone): empty the real input too. */
+  private syncInput() {
+    const { input } = this;
+    if (!input || input.typedWord === '' || this.engine.state().typedWord !== '') return;
+    this.clearing = true;
+    input.clear();
+    this.clearing = false;
   }
 
   state(): GameViewState {

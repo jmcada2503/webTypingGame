@@ -104,7 +104,7 @@ export class Radar {
   }
 
   /** Grid-aligned box inside the screen's projected quad (2nd-smallest / 2nd-largest corners). */
-  private innerBox(camera: THREE.Camera): Box {
+  innerBox(camera: THREE.Camera): Box {
     this.screen.updateWorldMatrix(true, false);
     const pts = [
       [-1, -1],

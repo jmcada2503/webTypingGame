@@ -34,12 +34,19 @@ export const SCREEN_HIT = { level: 0 };
 /**
  * Screen-change effect (see `ScreenTransition`). `level` 0 = normal, 1 = fully "between channels"; the caller
  * ramps it 0 -> 1, swaps the picture, then 1 -> 0. `mode`: 1 channel flip, 2 TV off/on, 3 static cut, 4 glitch.
+ * `quiet`: a tear inside the Match (Hack), not a screen change: it has a sound of its own.
  */
-export const SCREEN_TRANSITION = { mode: 1, level: 0 };
+export const SCREEN_TRANSITION = { mode: 1, level: 0, quiet: false };
+
+/**
+ * The picture turned inside the monitor (Screen flip power-up): `angle` in radians, against the clock, 0 = off.
+ * `upright` travels round with the picture but is never turned itself: the Typed word. In picture units, 0..1, y up.
+ */
+export const SCREEN_FLIP = { angle: 0, upright: { x: 0.5, y: 0.1, halfW: 0, halfH: 0 } };
 
 export const anyFilterOn = () => {
   const f = SCREEN_FILTERS;
-  return f.scanlines || f.glow || f.vignette > 0 || f.curvature > 0 || f.aberration > 0 || f.noise > 0 || f.flicker > 0 || f.glass > 0 || SCREEN_HIT.level > 0 || SCREEN_TRANSITION.level > 0;
+  return f.scanlines || f.glow || f.vignette > 0 || f.curvature > 0 || f.aberration > 0 || f.noise > 0 || f.flicker > 0 || f.glass > 0 || SCREEN_HIT.level > 0 || SCREEN_TRANSITION.level > 0 || SCREEN_FLIP.angle !== 0;
 };
 
 const VERT = 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -100,6 +107,7 @@ export class ScreenFilters {
       uniform float curvature; uniform float cornerRadius; uniform float aberration;
       uniform float noise; uniform float flicker; uniform float time; uniform float glass; uniform float hit;
       uniform float tMode; uniform float tLevel;
+      uniform float flip; uniform vec4 upright;
       out vec4 outColor;
 
       float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -152,6 +160,21 @@ export class ScreenFilters {
             tuv.x += (hash(vec2(row, 7.0)) - 0.5) * 0.5 * k * on;
             tAb = 1.0 + 9.0 * k;
             tBright = 1.0 + 0.5 * k * on;
+          }
+        }
+
+        if (flip != 0.0) {
+          // Turned picture; a bit smaller on the way round, so its corners stay inside the tube.
+          float zoom = 1.0 - 0.4 * abs(sin(flip));
+          mat2 turn = mat2(cos(flip), sin(flip), -sin(flip), cos(flip));
+          vec2 sq = vec2(aspect, 1.0);
+          vec2 p = (tuv - 0.5) * sq;
+          vec2 q = (p - turn * ((upright.xy - 0.5) * sq) * zoom) / sq;
+          if (all(lessThan(abs(q), upright.zw))) tuv = upright.xy + q;
+          else {
+            tuv = (p * turn) / zoom / sq + 0.5; // p * turn = turned back
+            vec2 h = abs(tuv - upright.xy);
+            tBlack = tBlack || abs(tuv.x - 0.5) > 0.5 || abs(tuv.y - 0.5) > 0.5 || all(lessThan(h, upright.zw));
           }
         }
 
@@ -209,6 +232,8 @@ export class ScreenFilters {
         hit: { value: 0 },
         tMode: { value: 1 },
         tLevel: { value: 0 },
+        flip: { value: 0 },
+        upright: { value: new THREE.Vector4() },
       },
     );
   }
@@ -271,6 +296,9 @@ export class ScreenFilters {
     fu.hit.value = SCREEN_HIT.level;
     fu.tMode.value = SCREEN_TRANSITION.mode;
     fu.tLevel.value = SCREEN_TRANSITION.level;
+    const { angle, upright } = SCREEN_FLIP;
+    fu.flip.value = angle;
+    fu.upright.value.set(upright.x, upright.y, upright.halfW, upright.halfH);
     fu.time.value = (performance.now() / 1000) % 1000;
     gl.setRenderTarget(null);
     gl.render(this.final.scene, this.ortho);

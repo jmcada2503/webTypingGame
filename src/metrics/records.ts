@@ -52,7 +52,11 @@ export interface MatchRecord extends Typing, SoundSnapshot {
   sf: number;
   sh: number;
   sd: number;
+  /** Lives left at the end. */
   lives: number;
+  /** Power-ups won (dropped ones included), and the ids of the ones I used, in order (at most 40). */
+  pw: number;
+  pu: string[];
   attacks: { i: number; w: string; t: number; o: 'hit' | 'defended' | 'flying' }[];
   /** Matchmaking wait (ms) before the first Match; null for Rematches. */
   wait: number | null;

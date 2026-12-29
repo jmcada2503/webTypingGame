@@ -19,6 +19,15 @@ const EVENT_SOUNDS: Partial<Record<ViewEvent['type'], string>> = {
 };
 
 /**
+ * What an online Match makes heard of a frame's events. Power-ups can make several words land or break at once: each
+ * kind of event sounds once, not three times as loud. The hit that ends the Match (`over`) is no last-Life alarm.
+ */
+export function heardOnce(events: readonly ViewEvent[], over: boolean): ViewEvent[] {
+  const heard = new Set<ViewEvent['type']>(over ? ['lastLife'] : []);
+  return events.filter((e) => !heard.has(e.type) && heard.add(e.type));
+}
+
+/**
  * Turns what happens in a Match or Practice run into sounds: key presses, game events, and the PEACE IN
  * countdown. It only decides *which* sound; `play` is the audio engine's. A successful submit has no key
  * sound of its own: the Word bullet destroyed / Attack fired event is what plays.

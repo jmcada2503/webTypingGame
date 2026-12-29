@@ -26,13 +26,13 @@ const TEXT: Record<Language, { title: string; socialTitle: string; description: 
   en: {
     title: 'Typewing · typing game',
     socialTitle: 'Typewing: free multiplayer typing game',
-    description: 'Type the words flying at your ship to destroy them, then type your red word to fire back. A free 1v1 typing game in the browser, or practice alone.',
+    description: 'Type the words flying at your ship to destroy them, type your red word to fire back, and win power-ups along the way. A free 1v1 typing game in the browser.',
     ogLocale: 'en_US',
   },
   es: {
     title: 'Typewing · juego de mecanografía',
     socialTitle: 'Typewing: juego de mecanografía multijugador gratis',
-    description: 'Escribe las palabras que vuelan hacia tu nave para destruirlas y tu palabra roja para disparar. Juego de mecanografía 1 contra 1 gratis en el navegador.',
+    description: 'Escribe las palabras que vuelan hacia tu nave, dispara con tu palabra roja y gana potenciadores. Juego de mecanografía 1 contra 1 gratis en el navegador.',
     ogLocale: 'es_ES',
   },
 };
@@ -100,6 +100,7 @@ export const PAGE_TEXT: Record<Language, { intro: string; howToTitle: string; ho
     howTo: [
       'Defend: type the word flying at you, then press Enter to destroy it.',
       'Attack: type your red word, then press Enter to fire it at the enemy ship.',
+      'Power-ups: in a Match against another player, some words glow. Type one before it lands to win a power-up, then press Tab to use it.',
       'Each player has 3 Lives. A word that reaches your ship costs one. Lose all 3 and the Match is over.',
       'If neither player types for 10 seconds, the Match ends in Peace.',
     ],
@@ -117,6 +118,7 @@ export const PAGE_TEXT: Record<Language, { intro: string; howToTitle: string; ho
     howTo: [
       'Defiende: escribe la palabra que vuela hacia ti y pulsa Enter para destruirla.',
       'Ataca: escribe tu palabra roja y pulsa Enter para dispararla a la nave enemiga.',
+      'Potenciadores: en las partidas contra otra persona, algunas palabras brillan. Escribe una antes de que llegue para ganar un potenciador y pulsa Tab para usarlo.',
       'Cada jugador tiene 3 vidas. Cada palabra que llega a tu nave te quita una. Si pierdes las 3, la partida termina.',
       'Si ningún jugador escribe durante 10 segundos, la partida termina en paz.',
     ],

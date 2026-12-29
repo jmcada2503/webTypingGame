@@ -3,12 +3,13 @@ import type { FlowState, RematchState } from '../flow/types';
 import type { MatchDetails, MatchStats } from '../match/MatchEngine';
 import type { ConnectionRecord } from '../net/errors';
 import type { SoundSettings } from '../audio/soundSettings';
+import { POWER_UP_IDS } from '../powerups/types';
 import type { PracticeResult } from '../practice/PracticeSession';
 import { MetricsTracker } from './MetricsTracker';
 import type { MetricRecord } from './records';
 
 const STATS: MatchStats = { elapsed: 60, correctWords: 30, correctLetters: 150, wrongSubmits: 10, bulletsDestroyed: 20, bulletsArrived: 3, shotsFired: 10, shotsHit: 4, shotsDefended: 5 };
-const DETAILS: MatchDetails = { lives: 0, peakPace: 4, missed: ['nebula'], attacks: [{ i: 0, w: 'rocket', t: 2, o: 'hit' }] };
+const DETAILS: MatchDetails = { lives: 0, peakPace: 4, missed: ['nebula'], attacks: [{ i: 0, w: 'rocket', t: 2, o: 'hit' }], powerUps: { won: 2, used: ['ink', 'rocket'] } };
 const PRACTICE: PracticeResult = {
   survivedSeconds: 80, activeSeconds: 70, wordsTyped: 40, lettersTyped: 200, wrongSubmits: 0, accuracy: 1, averagePace: 2.857, peakPace: 4, wpm: 34.28,
   calibrationPace: 3, startLevel: 10, currentLevel: 50,
@@ -26,12 +27,13 @@ const end = (result: 'won' | 'lost' | 'peace', rematch: RematchState = { status:
 function setup() {
   let now = 1_790_000_000_000;
   let sound: SoundSettings = { master: 0.8, effects: 1, music: 0.4, keyClicks: true, muted: false };
+  let details = DETAILS;
   const reports: MetricRecord[] = [];
   const tracker = new MetricsTracker({
     report: (r) => reports.push(r),
     language: () => 'es',
     now: () => now,
-    match: () => ({ stats: STATS, details: DETAILS }),
+    match: () => ({ stats: STATS, details }),
     practice: () => ({ result: PRACTICE, missed: ['casa'] }),
     online: () => ({ matchId: 'abc123', lang: 'es', rttMs: 41.6 }),
     randomId: () => 'run123',
@@ -40,7 +42,8 @@ function setup() {
   const go = (...states: FlowState[]) => states.forEach((s) => tracker.observe(s));
   const wait = (ms: number) => (now += ms);
   const setSound = (s: SoundSettings) => (sound = s);
-  return { tracker, reports, go, wait, setSound };
+  const setPowerUps = (powerUps: MatchDetails['powerUps']) => (details = { ...DETAILS, powerUps });
+  return { tracker, reports, go, wait, setSound, setPowerUps };
 }
 
 describe('a Match', () => {
@@ -89,6 +92,24 @@ describe('a Match', () => {
     tracker.shotAudit('near_miss');
     go(end('won'));
     expect(reports[0]).toMatchObject({ invalid: 1, near: 2 });
+  });
+});
+
+describe('the power-ups of a Match', () => {
+  const play = (powerUps: MatchDetails['powerUps']) => {
+    const { reports, go, setPowerUps } = setup();
+    setPowerUps(powerUps);
+    go(menu, howto(5), searching, countdown, versus, end('won'));
+    return reports[0];
+  };
+
+  it('how many I won and the ones I used, in order', () => {
+    expect(play({ won: 3, used: ['ink', 'rocket', 'ink'] })).toMatchObject({ t: 'match', pw: 3, pu: ['ink', 'rocket', 'ink'] });
+  });
+
+  it('a very long Match keeps the first 40', () => {
+    const used = Array.from({ length: 45 }, (_, i) => POWER_UP_IDS[i % POWER_UP_IDS.length]);
+    expect(play({ won: 50, used })).toMatchObject({ pw: 50, pu: used.slice(0, 40) });
   });
 });
 
