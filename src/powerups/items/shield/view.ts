@@ -14,8 +14,6 @@ const SHOULDER = { col: -20, row: RING.ry * Math.sqrt(1 - (20 / RING.rx) ** 2) }
 const RISE = 0.45;
 /** After a hit: the edge swings, then breaks up. */
 const HIT = { swing: 0.32, end: 0.85, text: 1.5 };
-/** My Shot is shown flying into their bubble for its last moments. */
-const RAM = 0.5;
 /** A cell's height / width. */
 const CELL_ASPECT = 1.6;
 const TITLE = 'BLOCKED!';
@@ -59,10 +57,7 @@ export class ShieldView implements PowerUpView {
 
   draw(v: ViewFrame) {
     for (const side of [v.me, v.foe]) this.age[side.name] += v.dt;
-    if (isUp(v.foe) && !v.arena.winner) {
-      this.drawRing(v);
-      for (const b of v.foe.bullets) this.drawRam(b, v);
-    }
+    if (isUp(v.foe) && !v.arena.winner) this.drawRing(v);
     if (isUp(v.me)) this.drawDome(v);
     for (const h of this.hits) h.age += v.dt;
     this.hits = this.hits.filter((h) => h.age < HIT.text);
@@ -126,19 +121,6 @@ export class ShieldView implements PowerUpView {
       const under = p.row > shipAt(v).row;
       return { col: p.col, row: p.row - (under ? swing * dent(p.col, h.at) : 0) };
     }, pen);
-  }
-
-  // ---- the word ----
-
-  /** My Shot in its last moments: I see it go into their bubble. */
-  private drawRam(b: Bullet, v: ViewFrame) {
-    const left = v.arena.timeLeft(v.foe, b);
-    if (left > RAM) return;
-    const k = 1 - left / RAM;
-    const ship = shipAt(v);
-    const scale = mixN(3.4, 1.8, k);
-    const n = [...b.word].length;
-    v.text.writeScaled(mixN(64, ship.col + SHOULDER.col, k) - (n * scale) / 2, mixN(29, ship.row + SHOULDER.row, k * k), b.word, scale, 'red');
   }
 
   private drawHitText(h: Hit, v: ViewFrame) {

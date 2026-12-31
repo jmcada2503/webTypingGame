@@ -22,7 +22,7 @@ const storage = (best?: number) => {
 /** A text grid that keeps the big SCORE line. */
 function recorder() {
   let score: string | null = null;
-  const grid: TextGrid = { cols: 128, rows: 45, write() {}, fill() {}, clear() {}, writeScaled: (_c, _r, s) => void (s.startsWith('SCORE ') && (score = s)) };
+  const grid: TextGrid = { cols: 128, rows: 45, write() {}, fill() {}, clear() {}, picture() {}, writeScaled: (_c, _r, s) => void (s.startsWith('SCORE ') && (score = s)) };
   return { grid, score: () => score };
 }
 

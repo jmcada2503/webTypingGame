@@ -135,7 +135,7 @@ class Game implements GameSession {
     POWER_UPS.forEach((p, i) => {
       const col = i % 2 === 0 ? 10 : 68;
       const row = Math.round(12.6 + Math.floor(i / 2) * 3.5);
-      ICONS[p.id].forEach((line, r) => text.write(col, row + r, line, p.color));
+      text.picture(col + 4, row + 1.5, ICONS[p.id], 3.2);
       text.write(col + 10, row, p.name, p.color);
       text.write(col + 10, row + 1, p.blurb, 'fg');
     });

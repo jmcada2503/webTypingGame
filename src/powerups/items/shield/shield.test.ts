@@ -1,8 +1,10 @@
+import * as THREE from 'three';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { loadWordList, type WordList } from '../../../words/wordLists';
 import { Arena, type Side } from '../../Arena';
-import type { BulletSpec, ArenaEvent, PowerUp } from '../../types';
+import type { BulletSpec, ArenaEvent, PowerUp, ViewFrame } from '../../types';
 import shield from './index';
+import { ShieldView } from './view';
 
 let list: WordList;
 beforeAll(async () => {
@@ -111,6 +113,21 @@ test('one hit leaves nothing behind', () => {
   arena.use(arena.me, 'shield');
   hit(arena, arena.me);
   expect([arena.me.effects.size, arena.foe.effects.size, arena.me.bullets.length, arena.foe.bullets.length]).toEqual([0, 0, 0, 0]);
+});
+
+test('my words on their way to their Shield are not drawn: they left long ago, it would look like firing them again', () => {
+  const arena = setup();
+  arena.use(arena.foe, 'shield');
+  arena.sendBullet(arena.foe, { word: 'planet', flight: 0.99 });
+  const said: string[] = [];
+  const text = { write() {}, writeScaled: (_c: number, _r: number, s: string) => void said.push(s) };
+  const camera = new THREE.PerspectiveCamera();
+  camera.updateMatrixWorld();
+  const root = new THREE.Object3D();
+  root.position.set(0, 0, -20);
+  const v = { arena, me: arena.me, foe: arena.foe, dt: 0.02, t: 0, text, attackRect: { col: 40, row: 34, width: 10, height: 2 }, parts: { camera, enemy: { root } } };
+  new ShieldView().draw(v as unknown as ViewFrame);
+  expect(said).toEqual([]);
 });
 
 test('the texts fit', () => {

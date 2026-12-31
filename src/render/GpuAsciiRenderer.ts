@@ -4,6 +4,7 @@ import { ScreenFilters, anyFilterOn } from './ScreenFilters';
 import '@fontsource/ibm-plex-mono/400.css';
 import { ASCII_STYLE, type ViewportFit } from './asciiStyle';
 import type { AsciiRenderer, PaletteColor, TextGrid } from './AsciiRenderer';
+import { paintPicture, type Picture } from './picture';
 
 /** Every glyph the atlas holds: printable ASCII, Spanish letters, ramp, Cockpit symbols. */
 const CHARSET = Array.from(
@@ -26,6 +27,7 @@ const hexToVec3 = (hex: string) => {
 };
 
 type ScaledRun = { col: number; row: number; text: string; scale: number; color: PaletteColor };
+type PictureRun = { col: number; row: number; picture: Picture; height: number; alpha?: number };
 
 /** Text cells stored in an RGBA byte texture: r = glyph + 1 (0 = empty), g = palette slot. */
 class DataTextGrid implements TextGrid {
@@ -41,6 +43,8 @@ class DataTextGrid implements TextGrid {
 
   /** Scaled text runs of this frame (drawn by the renderer on a canvas layer). */
   runs: ScaledRun[] = [];
+  /** Pixel drawings of this frame, on the same canvas, under the runs. */
+  pictures: PictureRun[] = [];
 
   private put(col: number, row: number, ch: string, color: PaletteColor) {
     if (col < 0 || col >= this.cols || row < 0 || row >= this.rows) return;
@@ -55,6 +59,10 @@ class DataTextGrid implements TextGrid {
     if (text) this.runs.push({ col, row, text, scale, color });
   }
 
+  picture(col: number, row: number, picture: Picture, height: number, alpha?: number) {
+    this.pictures.push({ col, row, picture, height, alpha });
+  }
+
   write(col: number, row: number, text: string, color: PaletteColor = 'fg') {
     [...text].forEach((ch, i) => this.put(col + i, row, ch, color));
   }
@@ -65,6 +73,7 @@ class DataTextGrid implements TextGrid {
 
   clear() {
     this.runs = [];
+    this.pictures = [];
     this.data.fill(0);
     this.texture.needsUpdate = true;
   }
@@ -316,8 +325,8 @@ export class GpuAsciiRenderer implements AsciiRenderer {
   private paintRuns() {
     const fit = this.fit;
     if (!fit) return;
-    const runs = this.textGrid.runs;
-    const sig = runs.map((r) => `${r.col},${r.row},${r.scale},${r.color},${r.text}`).join('|');
+    const { runs, pictures } = this.textGrid;
+    const sig = runs.map((r) => `${r.col},${r.row},${r.scale},${r.color},${r.text}`).join('|') + JSON.stringify(pictures);
     if (sig === this.runSignature) return;
     this.runSignature = sig;
     const ctx = this.runCanvas.getContext('2d')!;
@@ -326,6 +335,7 @@ export class GpuAsciiRenderer implements AsciiRenderer {
     ctx.textBaseline = 'middle';
     // The grid sits at the bottom-left of the canvas (same as the composite shader).
     const top = this.runCanvas.height - ASCII_STYLE.grid.rows * fit.cellH;
+    for (const p of pictures) paintPicture(ctx, p.picture, p.col * fit.cellW, top + p.row * fit.cellH, p.height * fit.cellH, p.alpha);
     for (const r of runs) {
       const w = fit.cellW * r.scale;
       const h = fit.cellH * r.scale;
