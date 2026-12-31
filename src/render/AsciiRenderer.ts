@@ -1,5 +1,6 @@
 import type { Camera, Scene } from 'three';
 import type { ViewportFit } from './asciiStyle';
+import type { Picture } from './picture';
 
 export type PaletteColor = 'fg' | 'red' | 'green' | 'dim' | 'yellow';
 
@@ -17,6 +18,8 @@ export interface TextGrid {
    * Blank the cells underneath with `fill` if the shading shouldn't show through.
    */
   writeScaled(col: number, row: number, text: string, scale: number, color?: PaletteColor): void;
+  /** A pixel drawing centered on (col, row), `height` rows high. Same layer as `writeScaled`. */
+  picture(col: number, row: number, picture: Picture, height: number, alpha?: number): void;
   /** Fill a rectangle with one character (' ' blanks the shading underneath). */
   fill(col: number, row: number, width: number, height: number, char?: string, color?: PaletteColor): void;
   clear(): void;

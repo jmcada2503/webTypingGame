@@ -69,7 +69,7 @@ Three rules change the roll, in this order:
 
 - A player holds up to **2** (`SLOTS`). **Tab** uses the oldest; pressing it twice uses both. A Rescue goes first in line, so one Tab is enough.
 - Winning one while holding two **drops the new one**. The held ones then flash with `FULL! PRESS TAB`.
-- The held ones are drawn as **icons, never words**, so they can't be mistaken for something to type. The one Tab uses next is big, the other small.
+- The held ones are drawn as **icons, never words**, so they can't be mistaken for something to type. The one Tab uses next is big, the other small. They are pixel pictures of 16 × 16, solid and with an outline and colors of their own, to be recognized without looking straight at them; `icons.test.ts` checks that no two are close.
 - There are **no combos**: only one power-up is Loaded at a time. Another one used meanwhile waits for the Attack word after that.
 - Both players see every use: a banner with its name and what it does, from each player's side.
 - While the Match is held (the opponent's signal is lost), power-ups stand still with everything else.
@@ -108,7 +108,7 @@ As with the rest of the Match, a modified browser can lie about its own side ([m
    - `canWin`, `update`, `flightRate`, `absorb`, `block`, `arrivedInSky` for the rest of its rules;
    - `wordLook` and `view` for its look;
    - `botWants` and `botSlowdown` for the computer opponent.
-3. Add it to `registry.ts` and draw its icon (7 × 3 characters) in `icons.ts`.
+3. Add it to `registry.ts` and draw its icon (16 × 16 pixels) in `icons.ts`.
 4. Test the rules next to them. They must run without a browser: all drawing goes in the view.
 5. If it changes the opponent's side, decide what each browser says to the other (above). Bump `ATTACK_PICKER_VERSION`.
 6. Add it to the table above and to `CONTEXT.md`.

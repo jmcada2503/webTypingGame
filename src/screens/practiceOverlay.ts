@@ -2,7 +2,7 @@ import type { OpenWait } from '../flow/types';
 import type { TextGrid } from '../render/AsciiRenderer';
 import { COLS } from './draw';
 
-/** The two top corners: over the words and the power-ups' banners (from row 4), clear of the screen's rounded corners. */
+/** The two top corners: over the words and the power-ups' banners (`Hud`, from row 4), clear of the screen's rounded corners. */
 const ROW = 2;
 const MARGIN = 9;
 const LEAVE = '[ESC] LEAVE PRACTICE';

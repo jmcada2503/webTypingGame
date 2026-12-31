@@ -6,6 +6,7 @@ import type { ViewParts } from '../view/AsciiGameView';
 import { NOT_IDLE, type GameViewState } from '../view/GameViewState';
 import type { PowerUpDraw } from '../view/GameView';
 import type { MatchPhase } from '../screens/ScreenHost';
+import { practiceOverlay } from '../screens/practiceOverlay';
 import { loadWordList, type WordList } from '../words/wordLists';
 import { Arena } from './Arena';
 import { PowerUpLayer } from './PowerUpLayer';
@@ -27,12 +28,14 @@ const powerUp = (id: PowerUp['id'], kind: PowerUp['kind'], view: PowerUpView, mo
 /** A text layer that writes down what it was asked to show. */
 const fakeText = () => {
   const said: string[] = [];
+  const pictures: { row: number; height: number }[] = [];
   const text = {
     write: (_c: number, _r: number, s: string) => void said.push(s),
     writeScaled: (_c: number, _r: number, s: string) => void said.push(s),
+    picture: (_c: number, row: number, _p: unknown, height: number) => void pictures.push({ row, height }),
     fill() {},
   } as unknown as TextGrid;
-  return { text, said };
+  return { text, said, pictures };
 };
 
 function setup(views: { ink?: PowerUpView; rocket?: PowerUpView } = {}, more: Partial<PowerUp> = {}) {
@@ -51,7 +54,7 @@ function setup(views: { ink?: PowerUpView; rocket?: PowerUpView } = {}, more: Pa
     takeSounds: () => (pull(), sounds.splice(0)),
   };
   let draw: PowerUpDraw | null = null;
-  const front = { center: vi.fn(), write: vi.fn(), clear: vi.fn() };
+  const front = { center: vi.fn(), write: vi.fn(), picture: vi.fn(), clear: vi.fn() };
   const resetCamera = vi.fn();
   const stage = {
     parts: { cockpit: { attackRect: { col: 40, row: 30, width: 10, height: 2 } }, hitFx: { resetCamera } } as unknown as ViewParts,
@@ -68,12 +71,14 @@ function setup(views: { ink?: PowerUpView; rocket?: PowerUpView } = {}, more: Pa
     arena.update(dt);
     return layer.update(snapshot(), dt, phase);
   };
+  const held: { row: number; height: number }[] = [];
   const say = (hidden = false) => {
-    const { text, said } = fakeText();
+    const { text, said, pictures } = fakeText();
     draw?.(text, hidden);
+    held.push(...pictures);
     return said;
   };
-  return { arena, layer, played, frame, say, front, resetCamera, snapshot, drawing: () => draw !== null };
+  return { arena, layer, played, frame, say, held, front, resetCamera, snapshot, drawing: () => draw !== null };
 }
 
 describe('the snapshot', () => {
@@ -238,4 +243,25 @@ describe('a power-up whose view breaks', () => {
     expect(logged).toHaveBeenCalledTimes(1);
     logged.mockRestore();
   });
+});
+
+test('the banners fit between the notes of a Practice run and the held power-ups', () => {
+  const { arena, frame, say, held, front } = setup();
+  const notes: number[] = [];
+  practiceOverlay({ writeScaled: (_c: number, r: number, _s: string, scale: number) => void notes.push(r + scale) } as unknown as TextGrid, 0, { kind: 'public' });
+  arena.me.slots.push('ink');
+  arena.use(arena.me, 'ink');
+  arena.use(arena.foe, 'ink');
+  // Until the held one has flown to its place.
+  for (let i = 0; i < 80; i++) {
+    frame();
+    front.picture.mockClear();
+    front.center.mockClear();
+    say();
+  }
+  expect(front.picture).toHaveBeenCalledTimes(2);
+  // A row of air, so the glow of the picture doesn't reach the letters.
+  for (const [, row, , height] of front.picture.mock.calls) expect(row - height / 2).toBeGreaterThanOrEqual(Math.max(...notes) + 1);
+  const { row, height } = held.at(-1)!;
+  for (const [r, , , more] of front.center.mock.calls) expect(r + (more?.scale ?? 1)).toBeLessThan(row - height / 2);
 });

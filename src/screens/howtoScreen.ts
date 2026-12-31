@@ -2,7 +2,7 @@ import type { PlaySound } from '../audio/sounds';
 import type { ScreenFlow } from '../flow/ScreenFlow';
 import type { PaletteColor, TextGrid } from '../render/AsciiRenderer';
 import { COLS, blink, box, centered, put, twoTone } from './draw';
-import { ICON, ICONS } from '../powerups/icons';
+import { ICONS } from '../powerups/icons';
 import type { PowerUp, PowerUpId } from '../powerups/types';
 import { DEMO_ATTACK_WORD, DEMO_DEFEND_WORD, DEMO_GLOWING_WORD, howToDemo, powerUpDemo, wrapText } from './content';
 import type { Screen } from './Screen';
@@ -82,9 +82,9 @@ function powerUpScene(text: TextGrid, c0: number, r0: number, powerUps: readonly
     prompt(text, cx - 6, r0 + 19, DEMO_GLOWING_WORD.slice(0, d.typed), t, 'green');
   }
   if (p) {
-    const icon = (row: number, color: PaletteColor, scale: number) => ICONS[id].forEach((line, i) => text.writeScaled(cx - (ICON.cols * scale) / 2, row + i * scale, line, scale, color));
+    const icon = (row: number, height: number) => text.picture(cx, row, ICONS[id], height);
     if (d.held) {
-      icon(r0 + 7.5, p.color, 1.6);
+      icon(r0 + 10, 6.5);
       put(text, cx - 5, r0 + 18, 'YOU GOT ONE', 'yellow');
       const key = d.tab ? '>[ TAB ]<' : ' [ TAB ] ';
       text.writeScaled(cx - (key.length * 1.4) / 2, r0 + 19.4, key, 1.4, d.tab || blink(t, 3) ? 'yellow' : 'fg');
@@ -92,8 +92,8 @@ function powerUpScene(text: TextGrid, c0: number, r0: number, powerUps: readonly
     if (d.used >= 0) {
       // It goes to whom it is for, and works there.
       const go = Math.min(1, d.used / 0.18);
-      const [from, to] = [r0 + 7.5, at === 'enemy' ? r0 + 1.4 : r0 + 13.4];
-      if (go < 1) icon(from + (to - from) * go, p.color, 1.6 - 0.6 * go);
+      const [from, to] = [r0 + 10, at === 'enemy' ? r0 + 3 : r0 + 15];
+      if (go < 1) icon(from + (to - from) * go, 6.5 - 3.5 * go);
       else {
         const row = at === 'enemy' ? r0 + 3 : r0 + 15;
         const half = at === 'enemy' ? 4 : 6;

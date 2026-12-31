@@ -196,8 +196,8 @@ function emptyScreen(arena: Arena): ViewFrame {
     shotHitFx: { hit: nothing },
     destroyFx: { burst: nothing },
   } as unknown as ViewParts;
-  const text = { cols: 128, rows: 45, write: nothing, writeScaled: nothing, fill: nothing } as unknown as TextGrid;
-  const front = { write: nothing, center: nothing, fill: nothing } as unknown as FrontText;
+  const text = { cols: 128, rows: 45, write: nothing, writeScaled: nothing, picture: nothing, fill: nothing } as unknown as TextGrid;
+  const front = { write: nothing, center: nothing, picture: nothing, fill: nothing } as unknown as FrontText;
   return {
     dt: 0.05, t: 1, held: false, arena, me: arena.me, foe: arena.foe, text, front, parts, attackRect: { col: 58, row: 35, width: 12, height: 2 },
     state: { lives: 3, typedWord: '', attackWord: arena.me.attackWord, wordBullets: [], shots: [], enemyDamage: 0, pace: { player: 0, enemy: 0 }, idle: NOT_IDLE, loaded: { scale: 2, color: 'red', rows: 0 } },

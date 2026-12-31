@@ -52,6 +52,8 @@ export class GridText implements TextGrid {
     this.scaled.push({ text, col, row, w, h: scale });
   }
 
+  picture() {}
+
   fill(col: number, row: number, width: number, height: number, char = ' ') {
     for (let r = Math.max(0, Math.round(row)); r < Math.min(ROWS, row + height); r++) for (let c = Math.max(0, Math.round(col)); c < Math.min(COLS, col + width); c++) this.cells[r][c] = char;
   }

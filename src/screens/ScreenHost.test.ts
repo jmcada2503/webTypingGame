@@ -137,7 +137,7 @@ const intoPracticeMatch = (ctx: ReturnType<typeof setup>, kind: PracticeKind = '
 /** What the overlay writes now. */
 const overlayText = (view: FakeView) => {
   const lines: string[] = [];
-  const grid: TextGrid = { cols: 128, rows: 45, fill() {}, clear() {}, write: (_c, _r, s) => void lines.push(s), writeScaled: (_c, _r, s) => void lines.push(s) };
+  const grid: TextGrid = { cols: 128, rows: 45, fill() {}, clear() {}, picture() {}, write: (_c, _r, s) => void lines.push(s), writeScaled: (_c, _r, s) => void lines.push(s) };
   view.overlayDraw?.(grid, 0);
   return lines.join(' ');
 };

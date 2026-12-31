@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import type { PaletteColor } from './AsciiRenderer';
 import { ASCII_STYLE, type ViewportFit } from './asciiStyle';
+import { paintPicture, type Picture } from './picture';
 
 type Op =
   | { k: 'text'; col: number; row: number; text: string; scale: number; color: PaletteColor; alpha: number; back: boolean }
+  | { k: 'picture'; col: number; row: number; picture: Picture; height: number; alpha?: number }
   | { k: 'fill'; col: number; row: number; w: number; h: number; alpha: number };
 
 /** An oval of the picture where no front text is drawn: centered sideways, `radiusRows` high and twice as wide. */
@@ -47,6 +49,11 @@ export class FrontText {
     this.write(col - ([...text].length * (opts.scale ?? 1)) / 2, row, text, color, rest);
   }
 
+  /** A pixel drawing centered on (col, row), `height` rows high. */
+  picture(col: number, row: number, picture: Picture, height: number, alpha?: number) {
+    this.ops.push({ k: 'picture', col, row, picture, height, alpha });
+  }
+
   /** Cover a rectangle of cells with black (`alpha` 1 = nothing shows through). */
   fill(col: number, row: number, w: number, h: number, alpha = 1) {
     this.ops.push({ k: 'fill', col, row, w, h, alpha });
@@ -87,6 +94,10 @@ export class FrontText {
     // The grid sits at the bottom-left of the canvas (same as the composite shader).
     const top = canvas.height - ASCII_STYLE.grid.rows * fit.cellH;
     for (const op of this.ops) {
+      if (op.k === 'picture') {
+        paintPicture(g, op.picture, op.col * fit.cellW, top + op.row * fit.cellH, op.height * fit.cellH, op.alpha);
+        continue;
+      }
       g.globalAlpha = op.alpha;
       if (op.k === 'fill') {
         g.fillStyle = ASCII_STYLE.palette.bg;

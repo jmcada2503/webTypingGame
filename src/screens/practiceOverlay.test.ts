@@ -8,7 +8,7 @@ const drawn = (wait: OpenWait | null, t = 1) => {
   const out: { col: number; row: number; s: string; scale: number }[] = [];
   const write = (col: number, row: number, s: string) => void out.push({ col, row, s, scale: 1 });
   const writeScaled = (col: number, row: number, s: string, scale: number) => void out.push({ col, row, s, scale });
-  const grid: TextGrid = { cols: 128, rows: 45, write, writeScaled, fill() {}, clear() {} };
+  const grid: TextGrid = { cols: 128, rows: 45, write, writeScaled, fill() {}, clear() {}, picture() {} };
   practiceOverlay(grid, t, wait);
   return out;
 };
